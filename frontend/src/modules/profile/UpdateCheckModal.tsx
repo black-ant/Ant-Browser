@@ -1,4 +1,4 @@
-import { CheckCircle2, Download, ExternalLink, FolderOpen } from 'lucide-react'
+import { CheckCircle2, Download, ExternalLink, FolderOpen, RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, ConfirmModal, FormItem, Input, Modal, Progress, Select, toast } from '../../shared/components'
 import { EventsOn, Quit } from '../../wailsjs/runtime/runtime'
@@ -331,9 +331,23 @@ export function UpdateCheckModal({ open, onClose, currentVersion }: UpdateCheckM
                   </p>
                 </div>
               </div>
-              <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusTone}`}>
-                {statusLabel}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusTone}`}>
+                  {statusLabel}
+                </span>
+                {info && !info.ok ? (
+                  <button
+                    type="button"
+                    title="重新检查"
+                    aria-label="重新检查"
+                    disabled={checking}
+                    onClick={() => { void runCheck() }}
+                    className="rounded p-1 text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-surface)] hover:text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`} />
+                  </button>
+                ) : null}
+              </div>
             </div>
           </div>
 
