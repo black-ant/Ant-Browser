@@ -87,6 +87,8 @@ export function UpdateCheckModal({ open, onClose, currentVersion }: UpdateCheckM
       return
     }
     setChecking(true)
+    // 切通道/重新检查时先清掉上一次的结果，避免“检查中”还显示旧通道的版本和选项。
+    setInfo(null)
     try {
       const result = await checkAppUpdateVersion(selection.proxyConfig, selection.proxyID, channel, checkVersion)
       setInfo(result)
@@ -256,7 +258,7 @@ export function UpdateCheckModal({ open, onClose, currentVersion }: UpdateCheckM
   const canInstallDownloaded = !!downloaded && (!info?.ok || (updateAvailable && downloadedMatchesLatest))
   const canDownloadAndInstall = updateAvailable || canInstallDownloaded
   const versionLabel = currentVersion || info?.currentVersion || '未知'
-  const latestVersionLabel = info?.latestVersion
+  const latestVersionLabel = info?.ok && info.latestVersion
     ? `v${info.latestVersion}`
     : checking
       ? '检查中…'
