@@ -1,7 +1,12 @@
 package backend
 
 import (
+	"ant-chrome/backend/internal/browser"
+	"ant-chrome/backend/internal/config"
+	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -159,6 +164,40 @@ func TestBrowserProfileFingerprintCapabilityTableWithoutCore(t *testing.T) {
 	}
 	if len(table.Warnings) == 0 {
 		t.Fatal("warnings is empty without core")
+	}
+}
+
+func TestBrowserProfileFingerprintCapabilityTableSkipsCloakCore(t *testing.T) {
+	coreDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(coreDir, "chromium-145.0.7632.159.2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	app := NewApp(t.TempDir())
+	app.config = config.DefaultConfig()
+	app.config.Browser.Cores = []browser.Core{{
+		CoreId:      "cloak",
+		CoreName:    "Cloak",
+		CorePath:    coreDir,
+		IsDefault:   true,
+		CoreBackend: config.CoreBackendCloak,
+	}}
+	app.browserMgr = browser.NewManager(app.config, app.appRoot)
+
+	table := app.BrowserProfileFingerprintCapabilityTable("", "cloak")
+	if table.CurrentMajor != 145 {
+		t.Fatalf("current major = %d, want 145 from Cloak version dir", table.CurrentMajor)
+	}
+	if table.CurrentVersionKey != "" {
+		t.Fatalf("current version = %q, want empty for Cloak core", table.CurrentVersionKey)
+	}
+	found := false
+	for _, warning := range table.Warnings {
+		if strings.Contains(warning, "Cloak") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("warnings = %v, want Cloak notice", table.Warnings)
 	}
 }
 
