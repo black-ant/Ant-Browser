@@ -1,5 +1,9 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { Check, ChevronDown, ChevronRight } from 'lucide-react'
+
+const listMaxHeight = 256
+const listGap = 4
 
 export interface BrowserEditSelectOption {
   value: string
@@ -50,6 +54,7 @@ function findEnabledIndex(entries: FlatOption[], start: number, direction: 1 | -
 export function BrowserEditSelect({ label, value, options, onChange, className = '', disabled = false }: BrowserEditSelectProps) {
   const id = `browser-edit-select-${useId()}`
   const [open, setOpen] = useState(false)
+  const [listStyle, setListStyle] = useState<CSSProperties | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const entries = useMemo(() => flattenOptions(options, expanded), [options, expanded])
   const selectedIndex = Math.max(0, entries.findIndex(entry => entry.option.value === value))
@@ -58,21 +63,65 @@ export function BrowserEditSelect({ label, value, options, onChange, className =
   const trigger = useRef<HTMLButtonElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const selectedLabel = options.find(option => option.value === value)?.label || ''
+  const listVisible = open && listStyle !== null
 
   useEffect(() => {
     if (!open) setActive(findEnabledIndex(entries, selectedIndex, 1))
   }, [open, entries, selectedIndex])
 
-  useEffect(() => {
-    if (!open || active < 0) return
-    const item = listRef.current?.children[active]
-    if (item instanceof HTMLElement) item.scrollIntoView({ block: 'nearest' })
-  }, [open, active])
+  useLayoutEffect(() => {
+    if (!open) {
+      setListStyle(null)
+      return
+    }
+
+    const positionList = (event?: Event) => {
+      if (event?.target === listRef.current) return
+      const rect = trigger.current?.getBoundingClientRect()
+      if (!rect) return
+      const viewportHeight = window.innerHeight
+      if (rect.bottom <= 0 || rect.top >= viewportHeight) {
+        setOpen(false)
+        return
+      }
+
+      const spaceBelow = viewportHeight - rect.bottom - listGap * 2
+      const spaceAbove = rect.top - listGap * 2
+      const openAbove = spaceBelow < listMaxHeight && spaceAbove > spaceBelow
+      setListStyle({
+        left: rect.left,
+        width: rect.width,
+        top: openAbove ? undefined : rect.bottom + listGap,
+        bottom: openAbove ? viewportHeight - rect.top + listGap : undefined,
+        maxHeight: Math.min(listMaxHeight, openAbove ? spaceAbove : spaceBelow),
+      })
+    }
+
+    positionList()
+    window.addEventListener('resize', positionList)
+    window.addEventListener('scroll', positionList, true)
+    return () => {
+      window.removeEventListener('resize', positionList)
+      window.removeEventListener('scroll', positionList, true)
+    }
+  }, [open])
+
+  useLayoutEffect(() => {
+    if (!listVisible || active < 0) return
+    const list = listRef.current
+    const item = list?.children[active]
+    if (!list || !(item instanceof HTMLElement)) return
+    const itemTop = item.offsetTop
+    const itemBottom = itemTop + item.offsetHeight
+    if (itemTop < list.scrollTop) list.scrollTop = itemTop
+    else if (itemBottom > list.scrollTop + list.clientHeight) list.scrollTop = itemBottom - list.clientHeight
+  }, [listVisible, active])
 
   useEffect(() => {
     if (!open) return
     const closeOutside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false)
+      const target = event.target
+      if (target instanceof Node && !root.current?.contains(target) && !listRef.current?.contains(target)) setOpen(false)
     }
     document.addEventListener('pointerdown', closeOutside)
     return () => document.removeEventListener('pointerdown', closeOutside)
@@ -133,7 +182,7 @@ export function BrowserEditSelect({ label, value, options, onChange, className =
       className={`relative w-full ${className}`}
       onBlur={event => {
         const target = event.relatedTarget
-        if (!(target instanceof Node) || !event.currentTarget.contains(target)) setOpen(false)
+        if (!(target instanceof Node) || (!event.currentTarget.contains(target) && !listRef.current?.contains(target))) setOpen(false)
       }}
     >
       <button
@@ -143,7 +192,7 @@ export function BrowserEditSelect({ label, value, options, onChange, className =
         aria-label={label}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-controls={id}
+        aria-controls={listVisible ? id : undefined}
         aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
         disabled={disabled}
         onClick={() => { setActive(findEnabledIndex(entries, selectedIndex, 1)); setOpen(current => !current) }}
@@ -153,13 +202,13 @@ export function BrowserEditSelect({ label, value, options, onChange, className =
         <span className="truncate">{selectedLabel}</span>
         <ChevronDown aria-hidden="true" className={`ml-2 h-4 w-4 shrink-0 text-[var(--color-text-secondary)] transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
-      <div
+      {listVisible && createPortal(<div
         id={id}
         ref={listRef}
         role="listbox"
         aria-label={label}
-        hidden={!open}
-        className="absolute left-0 right-0 top-[calc(100%+0.25rem)] z-50 max-h-64 overflow-y-auto rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-elevated)] py-1 shadow-lg"
+        style={listStyle}
+        className="fixed z-50 overflow-y-auto overscroll-contain rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-elevated)] py-1 shadow-lg"
       >
         {entries.map((entry, index) => {
           const { option, depth } = entry
@@ -176,12 +225,11 @@ export function BrowserEditSelect({ label, value, options, onChange, className =
                 aria-disabled={option.disabled || undefined}
                 disabled={option.disabled}
                 tabIndex={-1}
-                onMouseEnter={() => { if (!option.disabled) setActive(index) }}
                 onMouseDown={event => event.preventDefault()}
                 onClick={() => choose(index)}
                 className={`flex min-w-0 flex-1 items-center justify-between px-3 py-2 text-left text-sm ${option.disabled ? 'cursor-not-allowed opacity-60' : active === index ? 'bg-[var(--color-bg-muted)]' : 'bg-transparent hover:bg-[var(--color-bg-muted)]'} ${isSelected ? 'font-medium' : ''} ${depth > 0 ? 'pl-8 text-xs' : ''}`}
               >
-                <span className={`truncate ${depth > 0 ? 'text-[var(--color-text-muted)]' : 'text-[var(--color-text-primary)]'}`}>{option.label}</span>
+                <span className={`min-w-0 break-words ${depth > 0 ? 'text-[var(--color-text-muted)]' : 'text-[var(--color-text-primary)]'}`}>{option.label}</span>
                 {isSelected && <Check aria-hidden="true" className="ml-2 h-4 w-4 shrink-0 text-[var(--color-accent)]" />}
               </button>
               {hasChildren && (
@@ -199,7 +247,7 @@ export function BrowserEditSelect({ label, value, options, onChange, className =
             </div>
           )
         })}
-      </div>
+      </div>, document.body)}
     </div>
   )
 }
