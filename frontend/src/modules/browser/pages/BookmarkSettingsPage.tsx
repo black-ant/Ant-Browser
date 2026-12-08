@@ -6,47 +6,55 @@ import { fetchBookmarks, resetBookmarks, saveBookmarks, syncBookmarksToProfiles 
 
 const fingerprintCheckBookmarkUrl = 'ant://fingerprint-check'
 
-const isProtectedBookmark = (item: BrowserBookmark) =>
-  item.url.trim().toLowerCase() === fingerprintCheckBookmarkUrl
+type BookmarkRow = {
+  id: number
+  bookmark: BrowserBookmark
+  isProtected: boolean
+}
+
+let nextBookmarkRowId = 0
+
+function createBookmarkRow(bookmark: BrowserBookmark): BookmarkRow {
+  return {
+    id: nextBookmarkRowId++,
+    bookmark,
+    // Keep drafts in the same list while their URL is being edited.
+    isProtected: bookmark.url.trim().toLowerCase() === fingerprintCheckBookmarkUrl,
+  }
+}
 
 export function BookmarkSettingsPage() {
-  const [items, setItems] = useState<BrowserBookmark[]>([])
+  const [rows, setRows] = useState<BookmarkRow[]>([])
   const [saving, setSaving] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const [resetOpen, setResetOpen] = useState(false)
   const [syncOpen, setSyncOpen] = useState(false)
-  const [dragIndex, setDragIndex] = useState<number | null>(null)
+  const [draggedId, setDraggedId] = useState<number | null>(null)
 
   useEffect(() => {
-    fetchBookmarks().then(setItems)
+    fetchBookmarks().then(bookmarks => setRows(bookmarks.map(createBookmarkRow)))
   }, [])
 
-  const protectedItems = items
-    .map((item, index) => ({ item, index }))
-    .filter(({ item }) => isProtectedBookmark(item))
-  const regularItems = items
-    .map((item, index) => ({ item, index }))
-    .filter(({ item }) => !isProtectedBookmark(item))
+  const protectedRows = rows.filter(row => row.isProtected)
+  const regularRows = rows.filter(row => !row.isProtected)
 
-  const handleChange = (index: number, field: keyof BrowserBookmark, value: string) => {
-    if (field !== 'openOnStart' && isProtectedBookmark(items[index])) return
-    setItems(prev => prev.map((item, i) => i === index ? { ...item, [field]: value } : item))
+  const handleChange = (id: number, changes: Partial<BrowserBookmark>) => {
+    setRows(prev => prev.map(row =>
+      row.id === id ? { ...row, bookmark: { ...row.bookmark, ...changes } } : row
+    ))
   }
 
   const handleAdd = () => {
-    setItems(prev => [...prev, { name: '', url: '', openOnStart: false }])
+    const row = createBookmarkRow({ name: '', url: '', openOnStart: false })
+    setRows(prev => [...prev, row])
   }
 
-  const handleDelete = (index: number) => {
-    if (isProtectedBookmark(items[index])) return
-    setItems(prev => prev.filter((_, i) => i !== index))
-  }
-
-  const handleOpenOnStartChange = (index: number, checked: boolean) => {
-    setItems(prev => prev.map((item, i) => i === index ? { ...item, openOnStart: checked } : item))
+  const handleDelete = (id: number) => {
+    setRows(prev => prev.filter(row => row.id !== id))
   }
 
   const handleSave = async () => {
+    const items = rows.map(row => row.bookmark)
     const valid = items.filter(i => i.name.trim() && i.url.trim())
     if (valid.length !== items.length) {
       toast.error('存在空的名称或 URL，请填写完整后保存')
@@ -74,7 +82,7 @@ export function BookmarkSettingsPage() {
   const handleReset = async () => {
     await resetBookmarks()
     const fresh = await fetchBookmarks()
-    setItems(fresh)
+    setRows(fresh.map(createBookmarkRow))
     toast.success('已恢复默认书签')
   }
 
@@ -100,23 +108,30 @@ export function BookmarkSettingsPage() {
   }
 
   // 拖拽排序
-  const handleDragStart = (index: number) => {
-    if (isProtectedBookmark(items[index])) return
-    setDragIndex(index)
+  const handleDragStart = (e: React.DragEvent<HTMLSpanElement>, id: number) => {
+    e.dataTransfer.effectAllowed = 'move'
+    const row = e.currentTarget.parentElement
+    if (row) {
+      const { left, top } = row.getBoundingClientRect()
+      // Keep the full-row drag preview when starting from the handle.
+      e.dataTransfer.setDragImage(row, Math.round(e.clientX - left), Math.round(e.clientY - top))
+    }
+    setDraggedId(id)
   }
-  const handleDragOver = (e: React.DragEvent, index: number) => {
+  const handleDragOver = (e: React.DragEvent, targetId: number) => {
+    if (draggedId === null) return
     e.preventDefault()
-    if (dragIndex === null || dragIndex === index) return
-    if (isProtectedBookmark(items[dragIndex]) || isProtectedBookmark(items[index])) return
-    setItems(prev => {
+    if (draggedId === targetId) return
+    setRows(prev => {
+      const sourceIndex = prev.findIndex(row => row.id === draggedId)
+      const targetIndex = prev.findIndex(row => row.id === targetId)
+      if (sourceIndex === -1 || targetIndex === -1) return prev
       const next = [...prev]
-      const [moved] = next.splice(dragIndex, 1)
-      next.splice(index, 0, moved)
+      const [moved] = next.splice(sourceIndex, 1)
+      next.splice(targetIndex, 0, moved)
       return next
     })
-    setDragIndex(index)
   }
-  const handleDragEnd = () => setDragIndex(null)
 
   return (
     <div className="space-y-4 animate-fade-in">
@@ -137,29 +152,29 @@ export function BookmarkSettingsPage() {
         </div>
       </Card>
 
-      <Card title={`内置检测（${protectedItems.length} 项）`}>
+      <Card title={`内置检测（${protectedRows.length} 项）`}>
         <div className="space-y-2">
-          {protectedItems.map(({ item, index }) => (
+          {protectedRows.map(({ id, bookmark }) => (
             <div
-              key={`${item.url}-${index}`}
+              key={id}
               className="flex items-center gap-2 p-2.5 rounded-xl bg-[var(--color-bg-muted)] shadow-[var(--shadow-sm)]"
             >
               <GripVertical className="w-4 h-4 text-[var(--color-text-muted)] opacity-40 shrink-0" />
               <Input
-                value={item.name}
+                value={bookmark.name}
                 readOnly
                 className="w-36 shrink-0 bg-[var(--color-bg-subtle)]"
               />
               <Input
-                value={item.url}
+                value={bookmark.url}
                 readOnly
                 className="flex-1 bg-[var(--color-bg-subtle)]"
               />
               <label className="flex items-center gap-1.5 px-2 text-xs text-[var(--color-text-secondary)] whitespace-nowrap select-none">
                 <input
                   type="checkbox"
-                  checked={Boolean(item.openOnStart)}
-                  onChange={e => handleOpenOnStartChange(index, e.target.checked)}
+                  checked={Boolean(bookmark.openOnStart)}
+                  onChange={e => handleChange(id, { openOnStart: e.target.checked })}
                   className="h-4 w-4 rounded border-[var(--color-border-default)] accent-[var(--color-accent)]"
                 />
                 启动打开
@@ -172,46 +187,50 @@ export function BookmarkSettingsPage() {
         </div>
       </Card>
 
-      <Card title={`书签列表（${regularItems.length} 项）`}>
+      <Card title={`书签列表（${regularRows.length} 项）`}>
         <div className="space-y-2">
-          {regularItems.map(({ item, index }) => (
+          {regularRows.map(({ id, bookmark }) => (
             <div
-              key={`${item.url}-${index}`}
-              draggable
-              onDragStart={() => handleDragStart(index)}
-              onDragOver={e => handleDragOver(e, index)}
-              onDragEnd={handleDragEnd}
+              key={id}
+              onDragOver={e => handleDragOver(e, id)}
               className={`flex items-center gap-2 p-2.5 rounded-xl shadow-[var(--shadow-sm)] transition-all duration-150 ${
-                dragIndex === index
+                draggedId === id
                   ? 'bg-[var(--color-accent-muted)] ring-1 ring-[var(--color-border-strong)]'
                   : 'bg-[var(--color-bg-muted)] hover:bg-[var(--color-bg-subtle)]'
               }`}
             >
-              <GripVertical className="w-4 h-4 text-[var(--color-text-muted)] cursor-grab shrink-0" />
+              <span
+                draggable
+                onDragStart={e => handleDragStart(e, id)}
+                onDragEnd={() => setDraggedId(null)}
+                className="shrink-0 cursor-grab select-none"
+              >
+                <GripVertical className="w-4 h-4 text-[var(--color-text-muted)]" />
+              </span>
               <Input
-                value={item.name}
-                onChange={e => handleChange(index, 'name', e.target.value)}
+                value={bookmark.name}
+                onChange={e => handleChange(id, { name: e.target.value })}
                 placeholder="名称，如 Google"
                 className="w-36 shrink-0"
               />
               <Input
-                value={item.url}
-                onChange={e => handleChange(index, 'url', e.target.value)}
+                value={bookmark.url}
+                onChange={e => handleChange(id, { url: e.target.value })}
                 placeholder="https://..."
                 className="flex-1"
               />
               <label className="flex items-center gap-1.5 px-2 text-xs text-[var(--color-text-secondary)] whitespace-nowrap select-none">
                 <input
                   type="checkbox"
-                  checked={Boolean(item.openOnStart)}
-                  onChange={e => handleOpenOnStartChange(index, e.target.checked)}
+                  checked={Boolean(bookmark.openOnStart)}
+                  onChange={e => handleChange(id, { openOnStart: e.target.checked })}
                   className="h-4 w-4 rounded border-[var(--color-border-default)] accent-[var(--color-accent)]"
                 />
                 启动打开
               </label>
               <button
                 type="button"
-                onClick={() => handleDelete(index)}
+                onClick={() => handleDelete(id)}
                 className="p-1.5 rounded text-[var(--color-text-muted)] hover:text-red-500 hover:bg-red-50 transition-colors shrink-0"
               >
                 <Trash2 className="w-4 h-4" />
@@ -219,7 +238,7 @@ export function BookmarkSettingsPage() {
             </div>
           ))}
 
-          {regularItems.length === 0 && (
+          {regularRows.length === 0 && (
             <p className="text-sm text-[var(--color-text-muted)] text-center py-6">
               暂无书签，点击下方按钮添加
             </p>
