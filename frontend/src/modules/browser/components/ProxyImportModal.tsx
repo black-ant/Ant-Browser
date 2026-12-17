@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Button, toast } from '../../../shared/components'
 import type { TableColumn } from '../../../shared/components/Table'
-import type { BrowserProxy } from '../types'
 import { fetchClashImportFromURL, saveBrowserProxies } from '../api'
 import { selectUsableProxies, useProxySpeedStore } from '../proxySpeedStore'
 import { DIRECT_QUICK_IMPORT_TEMPLATE, buildDirectImportCandidatesFromText, parseDirectImportText } from '../pages/proxyPool/helpers'
@@ -20,12 +19,10 @@ import {
   buildDirectImportCandidate,
   buildImportCandidatesFromClash,
   buildImportPreview,
-  createExistingProxyPicker,
   parseClashImportText,
-  nextProxyID,
   resolveImportSourceID,
 } from './ProxyImportModal.helpers'
-import { buildKeptMissingSourceProxies } from '../pages/proxyPool/helpers'
+import { mergeImportedProxies } from '../pages/proxyPool/helpers'
 import { ProxyImportModalView } from './ProxyImportModalView'
 
 export function ProxyImportModal({
@@ -43,6 +40,8 @@ export function ProxyImportModal({
   const [importDnsServers, setImportDnsServers] = useState('')
   const [importNamePrefix, setImportNamePrefix] = useState('')
   const [importGroupName, setImportGroupName] = useState('')
+  // 覆盖同名代理：默认关闭；开启后按名称（不按端口）覆盖已有代理配置并保留 proxyId
+  const [importOverwriteByName, setImportOverwriteByName] = useState(false)
   const [directImportText, setDirectImportText] = useState('')
   const [directImportForm, setDirectImportForm] = useState<DirectImportForm>(() => ({ ...INITIAL_DIRECT_IMPORT_FORM }))
   const [chainImportForm, setChainImportForm] = useState<ChainImportForm>(() => ({ ...INITIAL_CHAIN_IMPORT_FORM }))
@@ -71,6 +70,7 @@ export function ProxyImportModal({
     setImportDnsServers('')
     setImportNamePrefix('')
     setImportGroupName('')
+    setImportOverwriteByName(false)
     setDirectImportText('')
     setDirectImportForm({ ...INITIAL_DIRECT_IMPORT_FORM })
     setChainImportForm({ ...INITIAL_CHAIN_IMPORT_FORM })
@@ -209,48 +209,31 @@ export function ProxyImportModal({
       const sourceAutoRefresh = false
       const sourceRefreshIntervalM = 0
       const sourceLastRefreshAt = isURLImport ? new Date().toISOString() : ''
-      const oldSourceProxies = isURLImport
-        ? existingProxies.filter(item => (item.sourceId || '').trim() === sourceID)
-        : []
-      const pickExisting = createExistingProxyPicker(oldSourceProxies)
       const sourceFetchProxyId = (importMode === 'clash' ? importFetchProxyId.trim() : '') || undefined
 
-      const newProxies: BrowserProxy[] = previewList.map((p) => {
-        const existingProxy = pickExisting(p.proxyName, p.proxyConfig)
-        return {
-        proxyId: existingProxy?.proxyId || nextProxyID(),
-        proxyName: p.proxyName,
-        proxyConfig: p.proxyConfig,
-        preferredKernel: existingProxy?.preferredKernel || undefined,
-        dnsServers: importMode === 'clash' ? importDnsServers.trim() || undefined : undefined,
-        groupName: p.groupName.trim() || undefined,
-        sourceId: sourceID || undefined,
-        sourceUrl: sourceURL || undefined,
-        sourceNamePrefix: sourceNamePrefix || undefined,
+      // 与代理池导入共用同一套合并规则：覆盖范围、旧行沿用（保留 proxyId）、
+      // 订阅里消失的节点保留等语义完全一致。
+      const merged = mergeImportedProxies({
+        pool: existingProxies,
+        candidates: previewList,
+        isURLImport,
+        sourceId: sourceID,
+        sourceUrl: sourceURL,
+        sourceNamePrefix,
         sourceAutoRefresh,
         sourceRefreshIntervalM,
-        sourceLastRefreshAt: sourceLastRefreshAt || undefined,
-        // 持久化导入时选用的拉取代理：定时/手动刷新复用，避免被墙订阅导入后无法再刷新
+        sourceLastRefreshAt,
         sourceFetchProxyId,
-        }
+        overwriteByName: importOverwriteByName,
+        importDnsServers: importMode === 'clash' ? importDnsServers.trim() : '',
+        importGroupName: importGroupName.trim(),
       })
-      // 与代理池导入和后端刷新同语义：订阅里消失的旧节点标异常保留，不物理删除
-      //（删除会让绑定这些节点的实例悬空）。
-      const refreshedNames = new Set(newProxies.map(item => (item.proxyName || '').trim()))
-      const keptMissing = isURLImport
-        ? buildKeptMissingSourceProxies(oldSourceProxies, refreshedNames, {
-          sourceAutoRefresh,
-          sourceRefreshIntervalM,
-          sourceFetchProxyId,
-        })
-        : []
-      const allProxies = isURLImport
-        ? existingProxies.filter(item => (item.sourceId || '').trim() !== sourceID).concat(newProxies, keptMissing)
-        : [...existingProxies, ...newProxies]
 
-      await saveBrowserProxies(allProxies)
-      await onImported?.(newProxies)
-      toast.success(`成功导入 ${newProxies.length} 个代理`)
+      await saveBrowserProxies(merged.proxies)
+      await onImported?.(merged.imported)
+      toast.success(importOverwriteByName
+        ? `成功导入 ${merged.imported.length} 个代理（新增 ${merged.addedCount} 个，覆盖 ${merged.updatedCount} 个同名代理）`
+        : `成功导入 ${merged.imported.length} 个代理`)
       setPreviewModalOpen(false)
       resetImportState()
       onClose()
@@ -309,6 +292,7 @@ export function ProxyImportModal({
       importDnsServers={importDnsServers}
       importNamePrefix={importNamePrefix}
       importGroupName={importGroupName}
+      importOverwriteByName={importOverwriteByName}
       directImportText={directImportText}
       directImportForm={directImportForm}
       chainImportForm={chainImportForm}
@@ -328,6 +312,7 @@ export function ProxyImportModal({
       onImportDnsServersChange={setImportDnsServers}
       onImportNamePrefixChange={setImportNamePrefix}
       onImportGroupNameChange={setImportGroupName}
+      onImportOverwriteByNameChange={setImportOverwriteByName}
       onDirectImportTextChange={setDirectImportText}
       onDirectImportFormChange={setDirectImportForm}
       onChainImportFormChange={setChainImportForm}

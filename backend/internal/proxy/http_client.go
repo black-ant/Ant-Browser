@@ -43,6 +43,24 @@ func buildProxyHTTPClient(
 	return buildProxyHTTPClientContext(context.Background(), src, proxyId, proxies, xrayMgr, singboxMgr, clashMgr, mieruMgr, connectorType, timeout)
 }
 
+// BuildPinnedProxyHTTPClient 构建在整个请求周期内占用桥接的 HTTP 客户端。
+// 下载等长生命周期请求必须用它：否则测速结束后的空闲回收可能在下载途中关闭本地 SOCKS 桥接。
+// 调用方必须在请求结束后执行 release。
+func BuildPinnedProxyHTTPClient(
+	ctx context.Context,
+	src string,
+	proxyId string,
+	proxies []config.BrowserProxy,
+	xrayMgr *XrayManager,
+	singboxMgr *SingBoxManager,
+	clashMgr *ClashManager,
+	mieruMgr *MieruManager,
+	connectorType string,
+	timeout time.Duration,
+) (*http.Client, func(), error) {
+	return buildProbeHTTPClientContext(ctx, src, proxyId, proxies, xrayMgr, singboxMgr, clashMgr, mieruMgr, connectorType, timeout)
+}
+
 // buildProbeHTTPClientContext 构建短时探测（测速/IP 健康/连通性）专用的 HTTP 客户端。
 // 与普通客户端不同，它对桥接进程持有引用计数；返回的 release 必须在探测结束后调用：
 // 关闭空闲连接、释放引用，并在无人占用时立即回收桥接进程，避免批量探测后内核进程滞留。

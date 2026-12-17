@@ -5,6 +5,7 @@ import (
 	"ant-chrome/backend/internal/config"
 	"ant-chrome/backend/internal/logger"
 	"ant-chrome/backend/internal/proxy"
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -57,10 +58,11 @@ func (a *App) BrowserExtensionLookupWithProxy(input BrowserExtensionWebStoreRequ
 	if a.browserMgr == nil {
 		return BrowserExtensionLookupResult{}, fmt.Errorf("浏览器管理器未初始化")
 	}
-	client, err := a.extensionDownloadHTTPClient(input.UseProxy, input.ProxyConfig)
+	client, release, err := a.extensionDownloadHTTPClient(input.UseProxy, input.ProxyConfig)
 	if err != nil {
 		return BrowserExtensionLookupResult{}, fmt.Errorf("下载代理配置错误: %w", err)
 	}
+	defer release()
 	return a.browserMgr.LookupExtensionWithHTTPClient(input.Query, client)
 }
 
@@ -78,10 +80,11 @@ func (a *App) BrowserExtensionInstallWithProxy(input BrowserExtensionWebStoreReq
 	if a.browserMgr == nil {
 		return BrowserExtension{}, fmt.Errorf("浏览器管理器未初始化")
 	}
-	client, err := a.extensionDownloadHTTPClient(input.UseProxy, input.ProxyConfig)
+	client, release, err := a.extensionDownloadHTTPClient(input.UseProxy, input.ProxyConfig)
 	if err != nil {
 		return BrowserExtension{}, fmt.Errorf("下载代理配置错误: %w", err)
 	}
+	defer release()
 	return a.browserMgr.InstallExtensionFromWebStoreWithHTTPClient(a.ctx, input.Query, client, a.builtinConflictDialogHandler())
 }
 
@@ -106,6 +109,9 @@ func (a *App) builtinConflictDialogHandler() browser.BuiltinConflictHandler {
 }
 
 func (a *App) BrowserExtensionManualInstallGuide(query string) (BrowserExtensionManualInstallGuide, error) {
+	if a.browserMgr == nil {
+		return BrowserExtensionManualInstallGuide{}, fmt.Errorf("浏览器管理器未初始化")
+	}
 	extensionID := browser.NormalizeExtensionID(query)
 	if extensionID == "" {
 		return BrowserExtensionManualInstallGuide{}, fmt.Errorf("请输入 Chrome 插件 ID 或 Chrome Web Store 链接")
@@ -117,7 +123,7 @@ func (a *App) BrowserExtensionManualInstallGuide(query string) (BrowserExtension
 	return BrowserExtensionManualInstallGuide{
 		ExtensionID: extensionID,
 		StoreURL:    browser.BuildChromeWebStoreURL(extensionID),
-		DownloadURL: browser.BuildChromeExtensionDownloadURL(extensionID),
+		DownloadURL: a.browserMgr.BuildChromeExtensionDownloadURL(extensionID),
 		DownloadDir: downloadDir,
 		FileName:    extensionID + ".crx",
 	}, nil
@@ -169,12 +175,14 @@ func (a *App) BrowserExtensionListManualDownloadFiles() ([]BrowserExtensionManua
 }
 
 func (a *App) BrowserExtensionInstallManualDownloadFile(fileName string) (BrowserExtension, error) {
-	a.maintenanceMu.Lock()
-	defer a.maintenanceMu.Unlock()
-
 	if a.browserMgr == nil {
 		return BrowserExtension{}, fmt.Errorf("浏览器管理器未初始化")
 	}
+	if err := a.lockExtensionMaintenance(); err != nil {
+		return BrowserExtension{}, err
+	}
+	defer a.maintenanceMu.Unlock()
+
 	path, err := a.resolveManualDownloadFile(fileName)
 	if err != nil {
 		return BrowserExtension{}, err
@@ -220,16 +228,22 @@ func (a *App) resolveManualDownloadFile(fileName string) (string, error) {
 	return fullPath, nil
 }
 
-func (a *App) extensionDownloadHTTPClient(useProxy bool, proxyConfig string) (*http.Client, error) {
+func (a *App) extensionDownloadHTTPClient(useProxy bool, proxyConfig string) (*http.Client, func(), error) {
 	proxyConfig = strings.TrimSpace(proxyConfig)
 	log := logger.New("Extension")
 	if useProxy && proxyConfig == "" {
-		return nil, fmt.Errorf("已启用下载代理，但代理配置为空，请重新选择代理节点")
+		return nil, nil, fmt.Errorf("已启用下载代理，但代理配置为空，请重新选择代理节点")
 	}
 	if proxyConfig == "" || strings.EqualFold(proxyConfig, "direct://") {
 		log.Info("Chrome 插件下载使用直连")
 		client, _, err := proxyCoreHTTPClient(browser.ExtensionDownloadTimeout(), "")
-		return client, err
+		if err != nil {
+			return nil, nil, err
+		}
+		return client, func() { client.CloseIdleConnections() }, nil
+	}
+	if err := a.waitForStartupReady(); err != nil {
+		return nil, nil, err
 	}
 	proxies := a.getLatestProxies()
 	connectorType := config.BrowserConnectorXray
@@ -237,7 +251,22 @@ func (a *App) extensionDownloadHTTPClient(useProxy bool, proxyConfig string) (*h
 		connectorType = a.config.Browser.DefaultConnectorType
 	}
 	log.Info("Chrome 插件下载使用代理", logger.F("connector", connectorType), logger.F("proxy_prefix", proxyConfigLogPrefix(proxyConfig)))
-	return proxy.BuildProxyHTTPClient(proxyConfig, "", proxies, a.xrayMgr, a.singboxMgr, a.clashMgr, a.mieruMgr, connectorType, browser.ExtensionDownloadTimeout())
+	client, release, err := proxy.BuildPinnedProxyHTTPClient(
+		context.Background(),
+		proxyConfig,
+		"",
+		proxies,
+		a.xrayMgr,
+		a.singboxMgr,
+		a.clashMgr,
+		a.mieruMgr,
+		connectorType,
+		browser.ExtensionDownloadTimeout(),
+	)
+	if err != nil {
+		return nil, nil, err
+	}
+	return client, release, nil
 }
 
 func proxyConfigLogPrefix(proxyConfig string) string {
@@ -248,10 +277,29 @@ func proxyConfigLogPrefix(proxyConfig string) string {
 	return proxyConfig[:24]
 }
 
-func (a *App) BrowserExtensionInstallLocalFile() (BrowserExtension, error) {
-	a.maintenanceMu.Lock()
-	defer a.maintenanceMu.Unlock()
+// extensionMaintenanceWaitTimeout 导入插件等待维护锁的最长时间。
+// 原生文件框必须在锁外打开：Wails 的对话框会同步阻塞到用户选完文件，
+// 在锁内打开会把备份/内核下载等所有维护任务一起堵住，反过来也会让导入
+// 在这些任务执行期间连对话框都弹不出来。
+const extensionMaintenanceWaitTimeout = 10 * time.Second
 
+func (a *App) lockExtensionMaintenance() error {
+	if a == nil {
+		return fmt.Errorf("应用未初始化")
+	}
+	startedAt := time.Now()
+	for {
+		if a.maintenanceMu.TryLock() {
+			return nil
+		}
+		if time.Since(startedAt) >= extensionMaintenanceWaitTimeout {
+			return fmt.Errorf("其他维护任务仍在执行，请稍后重试导入")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+func (a *App) BrowserExtensionInstallLocalFile() (BrowserExtension, error) {
 	if a.ctx == nil {
 		return BrowserExtension{}, fmt.Errorf("应用上下文未初始化")
 	}
@@ -270,13 +318,14 @@ func (a *App) BrowserExtensionInstallLocalFile() (BrowserExtension, error) {
 	if strings.TrimSpace(path) == "" {
 		return BrowserExtension{}, fmt.Errorf("已取消选择")
 	}
+	if err := a.lockExtensionMaintenance(); err != nil {
+		return BrowserExtension{}, err
+	}
+	defer a.maintenanceMu.Unlock()
 	return a.browserMgr.InstallExtensionPackageFile(path, a.builtinConflictDialogHandler())
 }
 
 func (a *App) BrowserExtensionInstallLocalDirectory() (BrowserExtension, error) {
-	a.maintenanceMu.Lock()
-	defer a.maintenanceMu.Unlock()
-
 	if a.ctx == nil {
 		return BrowserExtension{}, fmt.Errorf("应用上下文未初始化")
 	}
@@ -290,6 +339,10 @@ func (a *App) BrowserExtensionInstallLocalDirectory() (BrowserExtension, error) 
 	if strings.TrimSpace(path) == "" {
 		return BrowserExtension{}, fmt.Errorf("已取消选择")
 	}
+	if err := a.lockExtensionMaintenance(); err != nil {
+		return BrowserExtension{}, err
+	}
+	defer a.maintenanceMu.Unlock()
 	return a.browserMgr.InstallExtensionDirectory(path, a.builtinConflictDialogHandler())
 }
 

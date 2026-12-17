@@ -128,7 +128,8 @@ export function ProxyPoolPage() {
 
   const {
     importModalOpen, setImportModalOpen, importMode, importUrl, importFetchProxyId, importAutoRefresh, setImportAutoRefresh, importRefreshIntervalM, setImportRefreshIntervalM, importResolvedUrl, importText,
-    importDnsServers, importNamePrefix, importGroupName, chainImportText, directImportText,
+    importDnsServers, importNamePrefix, importGroupName, importOverwriteByName, setImportOverwriteByName,
+    chainImportText, directImportText,
     chainImportForm, directImportForm, previewModalOpen, setPreviewModalOpen, previewList, removedPreviewProxyNames,
     importing, fetchingImportUrl, canParseImport, setImportText, setImportDnsServers,
     setImportNamePrefix, setImportGroupName, setImportFetchProxyId, setChainImportText, setDirectImportText,
@@ -574,6 +575,7 @@ export function ProxyPoolPage() {
         importDnsServers={importDnsServers}
         importNamePrefix={importNamePrefix}
         importGroupName={importGroupName}
+        importOverwriteByName={importOverwriteByName}
         chainImportText={chainImportText}
         directImportText={directImportText}
         chainImportForm={chainImportForm}
@@ -593,6 +595,7 @@ export function ProxyPoolPage() {
         onImportDnsServersChange={setImportDnsServers}
         onImportNamePrefixChange={setImportNamePrefix}
         onImportGroupNameChange={setImportGroupName}
+        onImportOverwriteByNameChange={setImportOverwriteByName}
         onChainImportTextChange={setChainImportText}
         onDirectImportTextChange={setDirectImportText}
         onApplyChainJSON={handleApplyChainJSON}
@@ -610,6 +613,7 @@ export function ProxyPoolPage() {
         open={previewModalOpen}
         importMode={importMode}
         importDnsServers={importDnsServers}
+        overwriteByName={importOverwriteByName}
         previewList={previewList}
         removedPreviewProxyNames={removedPreviewProxyNames}
         importing={importing}

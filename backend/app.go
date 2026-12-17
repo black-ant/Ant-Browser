@@ -11,6 +11,7 @@ import (
 	"context"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -48,6 +49,7 @@ type App struct {
 	runtimeStopped              bool
 	backgroundTaskCtx           context.Context
 	backgroundTaskCancel        context.CancelFunc
+	startupReady                atomic.Bool
 	backgroundTasks             sync.WaitGroup
 	backgroundTasksBlocked      bool
 	maintenanceMu               sync.Mutex
