@@ -857,10 +857,10 @@ export function BrowserEditPage() {
       <Card title="代理与定位">
         <div className="grid grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)] gap-4 items-start">
           <FormItem label="代理策略">
-            <BrowserEditSelect
-              label="代理策略"
+            <Select
+              aria-label="代理策略"
               value={proxyMode}
-              onChange={value => handleProxyModeChange(value as ProxySourceMode)}
+              onChange={event => handleProxyModeChange(event.target.value as ProxySourceMode)}
               options={[
                 { value: 'fixed', label: '固定代理' },
                 { value: 'dynamic', label: '动态代理' },
@@ -870,10 +870,10 @@ export function BrowserEditPage() {
           </FormItem>
           {proxyMode === 'dynamic' ? (
             <FormItem label="代理池分组">
-              <BrowserEditSelect
-                label="代理池分组"
+              <Select
+                aria-label="代理池分组"
                 value={formData.proxyGroupName || ''}
-                onChange={value => handleChange('proxyGroupName', value)}
+                onChange={event => handleChange('proxyGroupName', event.target.value)}
                 options={[
                   { value: '', label: '全部代理分组' },
                   ...dynamicProxyGroups
