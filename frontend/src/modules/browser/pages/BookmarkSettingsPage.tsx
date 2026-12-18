@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Plus, Trash2, RotateCcw, GripVertical, RefreshCw } from 'lucide-react'
-import { Button, Card, ConfirmModal, Input, toast } from '../../../shared/components'
-import type { BrowserBookmark } from '../types'
+import { Alert, Button, Card, ConfirmModal, Input, toast } from '../../../shared/components'
+import type { BookmarkSyncResult, BrowserBookmark } from '../types'
 import { fetchBookmarks, resetBookmarks, saveBookmarks, syncBookmarksToProfiles } from '../api'
 
 const fingerprintCheckBookmarkUrl = 'ant://fingerprint-check'
@@ -12,8 +12,37 @@ type BookmarkRow = {
   protected: boolean
 }
 
+type SyncFeedback = {
+  tone: 'success' | 'warning'
+  title: string
+  lines: string[]
+}
+
 const isProtectedBookmark = (item: BrowserBookmark) =>
   item.url.trim().toLowerCase() === fingerprintCheckBookmarkUrl
+
+const joinInstanceNames = (names: string[] | undefined) =>
+  (names || []).map(name => name.trim()).filter(Boolean).join('、')
+
+const buildSyncFeedback = (title: string, result: BookmarkSyncResult, alwaysShowSynced: boolean): SyncFeedback => {
+  const lines: string[] = []
+  if (result.synced > 0 || alwaysShowSynced) {
+    lines.push(`已同步 ${result.synced} 个实例`)
+  }
+  if (result.skipped > 0) {
+    const names = joinInstanceNames(result.skippedList)
+    lines.push(`运行中跳过 ${result.skipped} 个${names ? `：${names}` : ''}（停止后再同步）`)
+  }
+  if (result.failed > 0) {
+    const names = joinInstanceNames(result.failedList)
+    lines.push(`同步失败 ${result.failed} 个${names ? `：${names}` : ''}`)
+  }
+  return {
+    tone: result.failed > 0 || result.skipped > 0 ? 'warning' : 'success',
+    title,
+    lines,
+  }
+}
 
 export function BookmarkSettingsPage() {
   const [rows, setRows] = useState<BookmarkRow[]>([])
@@ -24,6 +53,7 @@ export function BookmarkSettingsPage() {
   const [resetOpen, setResetOpen] = useState(false)
   const [syncOpen, setSyncOpen] = useState(false)
   const [draggedId, setDraggedId] = useState<number | null>(null)
+  const [feedback, setFeedback] = useState<SyncFeedback | null>(null)
   const nextRowId = useRef(0)
 
   const makeRow = (bookmark: BrowserBookmark): BookmarkRow => ({
@@ -44,6 +74,44 @@ export function BookmarkSettingsPage() {
         toast.error('读取书签失败，请刷新页面重试')
       })
   }, [])
+
+  useEffect(() => {
+    if (!dirty) return
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+  }, [dirty])
+
+  useEffect(() => {
+    if (!dirty) return
+    // 项目使用 BrowserRouter（非 data router），无法用 useBlocker，这里在捕获阶段拦截站内链接跳转。
+    const handleInternalLinkClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0) return
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      const element = event.target instanceof Element ? event.target.closest('a[href]') : null
+      const anchor = element as HTMLAnchorElement | null
+      if (!anchor) return
+      if (anchor.target && anchor.target !== '_self') return
+      if (anchor.hasAttribute('download')) return
+      let targetURL: URL
+      try {
+        targetURL = new URL(anchor.href, window.location.href)
+      } catch {
+        return
+      }
+      if (targetURL.origin !== window.location.origin) return
+      if (targetURL.href === window.location.href) return
+      if (window.confirm('当前书签有未保存修改，确认离开吗？')) return
+      event.preventDefault()
+      event.stopPropagation()
+      event.stopImmediatePropagation()
+    }
+    document.addEventListener('click', handleInternalLinkClick, true)
+    return () => document.removeEventListener('click', handleInternalLinkClick, true)
+  }, [dirty])
 
   const protectedRows = rows.filter(row => row.protected)
   const regularRows = rows.filter(row => !row.protected)
@@ -81,22 +149,33 @@ export function BookmarkSettingsPage() {
       return
     }
     setSaving(true)
+    setFeedback(null)
     try {
       await saveBookmarks(bookmarks)
+    } catch (error: any) {
+      toast.error(error?.message || '保存书签失败，请重试')
+      setSaving(false)
+      return
+    }
+    setDirty(false)
+    try {
       const result = await syncBookmarksToProfiles()
-      const parts = ['书签已保存']
-      if (result.synced > 0) parts.push(`已同步 ${result.synced} 个已有实例`)
-      if (result.skipped > 0) parts.push(`跳过运行中 ${result.skipped} 个，停止后再同步`)
-      if (result.failed > 0) parts.push(`失败 ${result.failed} 个`)
-      const message = parts.join('，')
-      if (result.failed > 0 || result.skipped > 0) {
+      const nextFeedback = buildSyncFeedback('书签已保存', result, false)
+      setFeedback(nextFeedback)
+      const message = [nextFeedback.title, ...nextFeedback.lines].join('，')
+      if (nextFeedback.tone === 'warning') {
         toast.warning(message)
       } else {
         toast.success(message)
       }
-      setDirty(false)
     } catch (error: any) {
-      toast.error(error?.message || '保存书签失败，请重试')
+      const reason = error?.message || '未知错误'
+      setFeedback({
+        tone: 'warning',
+        title: '书签已保存',
+        lines: [`同步到实例失败：${reason}`],
+      })
+      toast.warning(`书签已保存，但同步到实例失败：${reason}`)
     } finally {
       setSaving(false)
     }
@@ -109,6 +188,7 @@ export function BookmarkSettingsPage() {
       setRows(fresh.map(makeRow))
       setLoadFailed(false)
       setDirty(false)
+      setFeedback(null)
       toast.success('已恢复默认书签')
     } catch (error: any) {
       toast.error(error?.message || '恢复默认书签失败')
@@ -117,13 +197,13 @@ export function BookmarkSettingsPage() {
 
   const handleSync = async () => {
     setSyncing(true)
+    setFeedback(null)
     try {
       const result = await syncBookmarksToProfiles()
-      const parts = [`已同步 ${result.synced} 个实例`]
-      if (result.skipped > 0) parts.push(`跳过运行中 ${result.skipped} 个，停止后再同步`)
-      if (result.failed > 0) parts.push(`失败 ${result.failed} 个`)
-      const message = parts.join('，')
-      if (result.failed > 0 || result.skipped > 0) {
+      const nextFeedback = buildSyncFeedback('同步完成', result, true)
+      setFeedback(nextFeedback)
+      const message = [nextFeedback.title, ...nextFeedback.lines].join('，')
+      if (nextFeedback.tone === 'warning') {
         toast.warning(message)
       } else {
         toast.success(message)
@@ -191,6 +271,26 @@ export function BookmarkSettingsPage() {
         <div className="px-4 py-3 rounded-xl text-sm bg-red-50 text-red-600">
           书签读取失败，当前显示为空。请检查后端服务后刷新页面，切勿在此基础上保存，以免覆盖已有书签。
         </div>
+      )}
+
+      {feedback && (
+        <Alert
+          type={feedback.tone}
+          title={feedback.title}
+          closable
+          onClose={() => setFeedback(null)}
+          message={
+            feedback.lines.length > 0 ? (
+              <div className="space-y-1">
+                {feedback.lines.map(line => (
+                  <p key={line}>{line}</p>
+                ))}
+              </div>
+            ) : (
+              '已完成'
+            )
+          }
+        />
       )}
 
       <Card title={`内置检测（${protectedRows.length} 项）`}>
