@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"ant-chrome/backend/internal/config"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -76,11 +77,16 @@ func (a *App) BrowserProfileFingerprintCapabilityTable(profileId string, coreId 
 		return BrowserFingerprintCapabilityTable{Warnings: []string{err.Error()}}
 	}
 
-	chromeVersion, found := a.fingerprintReportChromeVersion(profileId, coreId)
+	chromeVersion, coreBackend, found := a.fingerprintReportCoreVersion(profileId, coreId)
 	major := parseChromeMajor(chromeVersion)
 	table.CurrentMajor = major
 	if !found {
 		table.Warnings = appendUniqueString(table.Warnings, "未找到可用内核，能力表不标注当前内核")
+		return table
+	}
+	// 能力表按 fingerprint-chromium 的参数和版本整理，Cloak 参数集不同，按版本段标注会给出错误结论。
+	if coreBackend == config.CoreBackendCloak {
+		table.Warnings = appendUniqueString(table.Warnings, "能力表按 fingerprint-chromium 整理，不适用于当前 Cloak 内核，实际参数请看指纹能力矩阵")
 		return table
 	}
 	if major <= 0 {
@@ -94,11 +100,11 @@ func (a *App) BrowserProfileFingerprintCapabilityTable(profileId string, coreId 
 	return table
 }
 
-func (a *App) fingerprintReportChromeVersion(profileId string, coreId string) (string, bool) {
+func (a *App) fingerprintReportCoreVersion(profileId string, coreId string) (string, string, bool) {
 	profileId = strings.TrimSpace(profileId)
 	coreId = strings.TrimSpace(coreId)
 	if a == nil || a.browserMgr == nil {
-		return "", false
+		return "", "", false
 	}
 	if coreId == "" && profileId != "" {
 		a.browserMgr.Mutex.Lock()
@@ -109,9 +115,10 @@ func (a *App) fingerprintReportChromeVersion(profileId string, coreId string) (s
 	}
 	core, found := a.resolveBrowserCoreForFingerprintReport(coreId)
 	if !found {
-		return "", false
+		return "", "", false
 	}
-	return a.browserMgr.GetChromeVersion(core.CorePath), true
+	coreBackend := config.NormalizeCoreBackend(core.CoreBackend)
+	return a.browserMgr.GetCoreVersion(core.CorePath, coreBackend), coreBackend, true
 }
 
 func matchFingerprintCapabilityVersion(versions []BrowserFingerprintCapabilityVersion, major int) string {
