@@ -83,6 +83,23 @@ func TestLockBackupMaintenanceWaitsBriefly(t *testing.T) {
 	<-released
 }
 
+func TestLockExtensionMaintenanceWaitsBriefly(t *testing.T) {
+	app := NewApp(t.TempDir())
+	app.maintenanceMu.Lock()
+	released := make(chan struct{})
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		app.maintenanceMu.Unlock()
+		close(released)
+	}()
+
+	if err := app.lockExtensionMaintenance(); err != nil {
+		t.Fatalf(`lockExtensionMaintenance returned error: %v`, err)
+	}
+	app.maintenanceMu.Unlock()
+	<-released
+}
+
 func TestBackupRemoteHistoryEntriesReadsMetadata(t *testing.T) {
 	metadata, err := json.Marshal(backupMetadata{
 		Format:       `ant-chrome-backup-metadata`,

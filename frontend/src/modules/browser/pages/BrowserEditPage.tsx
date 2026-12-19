@@ -1015,6 +1015,7 @@ export function BrowserEditPage() {
           value={formData.fingerprintArgs}
           onChange={args => handleChange('fingerprintArgs', args)}
           coreBackend={fingerprintMatrix?.coreBackend}
+          capabilityTable={capabilityTable}
         />
       </Card>
 
