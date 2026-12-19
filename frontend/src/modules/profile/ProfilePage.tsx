@@ -298,7 +298,7 @@ export function ProfilePage() {
     setDownloadedUpdate(null)
     setUpdateCheck({
       ok: true,
-      currentVersion: appVersion || '1.9.8',
+      currentVersion: appVersion || '1.9.9',
       latestVersion: '99.0.0-test',
       updateAvailable: true,
       releaseUrl: '',

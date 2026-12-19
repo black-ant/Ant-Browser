@@ -22,6 +22,7 @@ interface ProxyPoolImportModalProps {
   importDnsServers: string
   importNamePrefix: string
   importGroupName: string
+  importOverwriteByName: boolean
   chainImportText: string
   directImportText: string
   chainImportForm: ChainImportForm
@@ -41,6 +42,7 @@ interface ProxyPoolImportModalProps {
   onImportDnsServersChange: (nextValue: string) => void
   onImportNamePrefixChange: (nextValue: string) => void
   onImportGroupNameChange: (nextValue: string) => void
+  onImportOverwriteByNameChange: (nextValue: boolean) => void
   onChainImportTextChange: (nextValue: string) => void
   onDirectImportTextChange: (nextValue: string) => void
   onApplyChainJSON: () => void
@@ -73,6 +75,7 @@ export function ProxyPoolImportModal({
   importDnsServers,
   importNamePrefix,
   importGroupName,
+  importOverwriteByName,
   chainImportText,
   directImportText,
   chainImportForm,
@@ -92,6 +95,7 @@ export function ProxyPoolImportModal({
   onImportDnsServersChange,
   onImportNamePrefixChange,
   onImportGroupNameChange,
+  onImportOverwriteByNameChange,
   onChainImportTextChange,
   onDirectImportTextChange,
   onApplyChainJSON,
@@ -414,6 +418,17 @@ export function ProxyPoolImportModal({
           )}
           <p className="text-xs text-[var(--color-text-muted)] mt-1">
             填写后本次导入的代理将归入该分组，可按分组筛选
+          </p>
+        </FormItem>
+        <FormItem label="覆盖同名代理">
+          <div className="flex items-center gap-2">
+            <Switch
+              checked={importOverwriteByName}
+              onChange={onImportOverwriteByNameChange}
+            />
+          </div>
+          <p className="text-xs text-[var(--color-text-muted)] mt-1">
+            默认关闭：同名代理会新增一条。开启后按<strong>名称</strong>（不按端口）覆盖已有代理的配置，保留原代理绑定，实例无需重选。覆盖范围为本次订阅自身的节点与手工添加的节点，其它订阅的同名节点不会被改写
           </p>
         </FormItem>
         {importMode === 'clash' && (

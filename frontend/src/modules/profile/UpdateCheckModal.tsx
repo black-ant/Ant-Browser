@@ -1,4 +1,4 @@
-import { CheckCircle2, Download, ExternalLink, FolderOpen } from 'lucide-react'
+import { CheckCircle2, Download, ExternalLink, FolderOpen, RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, ConfirmModal, FormItem, Input, Modal, Progress, Select, toast } from '../../shared/components'
 import { EventsOn, Quit } from '../../wailsjs/runtime/runtime'
@@ -87,6 +87,8 @@ export function UpdateCheckModal({ open, onClose, currentVersion }: UpdateCheckM
       return
     }
     setChecking(true)
+    // 切通道/重新检查时先清掉上一次的结果，避免“检查中”还显示旧通道的版本和选项。
+    setInfo(null)
     try {
       const result = await checkAppUpdateVersion(selection.proxyConfig, selection.proxyID, channel, checkVersion)
       setInfo(result)
@@ -256,7 +258,7 @@ export function UpdateCheckModal({ open, onClose, currentVersion }: UpdateCheckM
   const canInstallDownloaded = !!downloaded && (!info?.ok || (updateAvailable && downloadedMatchesLatest))
   const canDownloadAndInstall = updateAvailable || canInstallDownloaded
   const versionLabel = currentVersion || info?.currentVersion || '未知'
-  const latestVersionLabel = info?.latestVersion
+  const latestVersionLabel = info?.ok && info.latestVersion
     ? `v${info.latestVersion}`
     : checking
       ? '检查中…'
@@ -329,9 +331,23 @@ export function UpdateCheckModal({ open, onClose, currentVersion }: UpdateCheckM
                   </p>
                 </div>
               </div>
-              <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusTone}`}>
-                {statusLabel}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusTone}`}>
+                  {statusLabel}
+                </span>
+                {info && !info.ok ? (
+                  <button
+                    type="button"
+                    title="重新检查"
+                    aria-label="重新检查"
+                    disabled={checking}
+                    onClick={() => { void runCheck() }}
+                    className="rounded p-1 text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-surface)] hover:text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`} />
+                  </button>
+                ) : null}
+              </div>
             </div>
           </div>
 

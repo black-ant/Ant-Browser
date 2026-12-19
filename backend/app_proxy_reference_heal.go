@@ -118,7 +118,22 @@ func (a *App) healProfileProxyBindings() int {
 			continue
 		}
 		currentID := strings.TrimSpace(profile.ProxyId)
-		if currentID == "" || currentID == "__direct__" || currentID == "__local__" {
+		if currentID == "" {
+			// 绑定曾因代理被删除而清理（ProxyId/ProxyConfig 已清空，但 ProxyBindName 仍保留原名）：
+			// 代理池重新出现同名节点时按快照恢复绑定并清掉失效错误态；确实找不到才继续保留“需重选”。
+			if profile.ProxyBindError != "" && strings.TrimSpace(profile.ProxyBindName) != "" {
+				changed, boundInPool, _ := a.browserMgr.ResolveProfileProxyBinding(profile)
+				if changed {
+					changedCount++
+				}
+				if boundInPool && profile.ProxyBindError != "" {
+					profile.ProxyBindError = ""
+					changedCount++
+				}
+			}
+			continue
+		}
+		if currentID == "__direct__" || currentID == "__local__" {
 			continue
 		}
 		if _, exists := proxyIDs[strings.ToLower(currentID)]; exists {

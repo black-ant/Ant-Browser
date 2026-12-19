@@ -11,7 +11,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestCheckForUpdatesDetectsNewRelease(t *testing.T) {
@@ -314,6 +316,36 @@ func TestUpdateHTTPClientRejectsUnknownProxyID(t *testing.T) {
 	}
 }
 
+func TestUpdateHTTPClientWaitsForStartupReady(t *testing.T) {
+	app := &App{config: config.DefaultConfig()}
+	type result struct {
+		err error
+	}
+	resultCh := make(chan result, 1)
+	go func() {
+		client, err := app.updateHTTPClientForSelection(updateCheckTimeout, "", "missing-proxy")
+		if client != nil {
+			client.CloseIdleConnections()
+		}
+		resultCh <- result{err: err}
+	}()
+
+	time.Sleep(50 * time.Millisecond)
+	app.startupReady.Store(true)
+
+	select {
+	case got := <-resultCh:
+		if got.err == nil {
+			t.Fatal("expected unknown proxy id error")
+		}
+		if strings.Contains(got.err.Error(), "后端初始化尚未完成") {
+			t.Fatalf("client should wait for startup readiness, got: %v", got.err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("update client did not return after startup became ready")
+	}
+}
+
 func TestDownloadedUpdateMetadataRoundTrip(t *testing.T) {
 	app := &App{appRoot: t.TempDir()}
 	want := downloadedUpdateInfo{Version: "1.9.6", AssetName: "setup.exe"}
@@ -351,11 +383,13 @@ func TestCompareUpdateVersionsHandlesPrerelease(t *testing.T) {
 
 func newUpdateTestApp(t *testing.T, proxy string) *App {
 	t.Helper()
-	return &App{
+	app := &App{
 		appRoot: t.TempDir(),
 		version: "1.9.6",
 		config:  &config.Config{Update: config.UpdateConfig{Proxy: proxy}},
 	}
+	app.startupReady.Store(true)
+	return app
 }
 
 // 代理配置错误必须在检查阶段明确失败，不能静默回退直连。
@@ -741,5 +775,84 @@ func TestDownloadUpdatePackageReportsHTTPError(t *testing.T) {
 	}
 	if saved := app.loadDownloadedUpdate(); saved != nil {
 		t.Fatalf("下载失败仍写入已下载记录: %+v", saved)
+	}
+}
+
+func TestDownloadUpdatePackageResumesAfterInterruptedConnection(t *testing.T) {
+	payload := bytes.Repeat([]byte("ant-update"), 4096)
+	split := len(payload) / 2
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		requestIndex := requests.Add(1)
+		if requestIndex == 1 {
+			if got := request.Header.Get("Range"); got != "" {
+				t.Errorf("first request should not carry Range, got %q", got)
+			}
+			writer.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+			_, _ = writer.Write(payload[:split])
+			if flusher, ok := writer.(http.Flusher); ok {
+				flusher.Flush()
+			}
+			panic(http.ErrAbortHandler)
+		}
+		wantRange := fmt.Sprintf("bytes=%d-", split)
+		if got := request.Header.Get("Range"); got != wantRange {
+			t.Errorf("resume Range = %q, want %q", got, wantRange)
+		}
+		writer.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", split, len(payload)-1, len(payload)))
+		writer.Header().Set("Content-Length", strconv.Itoa(len(payload)-split))
+		writer.WriteHeader(http.StatusPartialContent)
+		_, _ = writer.Write(payload[split:])
+	}))
+	defer server.Close()
+
+	app := &App{appRoot: t.TempDir(), config: config.DefaultConfig()}
+	asset := AppUpdateAsset{Name: "setup.exe", URL: server.URL + "/setup.exe"}
+	err := app.downloadUpdatePackage(context.Background(), "1.9.8-beta.1", asset, server.Client(), func(string, int, string) {})
+	if err != nil {
+		t.Fatalf("resumable download failed: %v", err)
+	}
+	if requests.Load() < 2 {
+		t.Fatalf("request count = %d, want resume request", requests.Load())
+	}
+	got, err := os.ReadFile(app.updateDataPath("updates", "1.9.8-beta.1", "setup.exe"))
+	if err != nil {
+		t.Fatalf("read downloaded package failed: %v", err)
+	}
+	if !bytes.Equal(got, payload) {
+		t.Fatalf("downloaded package mismatch: got %d bytes, want %d", len(got), len(payload))
+	}
+}
+
+// 续传重试成功后若 SHA256 校验失败，必须清理 .part，不能因为之前重试过 keepPartial=true 而留下坏包。
+func TestDownloadUpdatePackageCleansPartialAfterResumeThenChecksumMismatch(t *testing.T) {
+	payload := bytes.Repeat([]byte("bad-update"), 2048)
+	split := len(payload) / 2
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if requests.Add(1) == 1 {
+			writer.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+			_, _ = writer.Write(payload[:split])
+			if flusher, ok := writer.(http.Flusher); ok {
+				flusher.Flush()
+			}
+			panic(http.ErrAbortHandler)
+		}
+		writer.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", split, len(payload)-1, len(payload)))
+		writer.Header().Set("Content-Length", strconv.Itoa(len(payload)-split))
+		writer.WriteHeader(http.StatusPartialContent)
+		_, _ = writer.Write(payload[split:])
+	}))
+	defer server.Close()
+
+	app := newUpdateTestApp(t, "")
+	asset := AppUpdateAsset{Name: "setup.exe", URL: server.URL + "/setup.exe", SHA256: strings.Repeat("0", 64)}
+	err := app.downloadUpdatePackage(context.Background(), "1.9.8-beta.1", asset, server.Client(), func(string, int, string) {})
+	if err == nil || !strings.Contains(err.Error(), "SHA256 不匹配") {
+		t.Fatalf("error = %v, want SHA256 不匹配", err)
+	}
+	partPath := app.updateDataPath("updates", "1.9.8-beta.1", "setup.exe") + ".part"
+	if _, statErr := os.Stat(partPath); !os.IsNotExist(statErr) {
+		t.Fatalf("校验失败仍留下续传临时文件: %v", statErr)
 	}
 }

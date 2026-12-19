@@ -1014,6 +1014,7 @@ export function BrowserEditPage() {
         <FingerprintPanel
           value={formData.fingerprintArgs}
           onChange={args => handleChange('fingerprintArgs', args)}
+          capabilityTable={capabilityTable}
         />
       </Card>
 

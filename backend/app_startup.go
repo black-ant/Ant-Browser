@@ -86,6 +86,7 @@ func (a *App) startup(ctx context.Context) {
 	a.startupInitRuntimeCleanup()
 	a.NotifyPendingAppUpdate()
 	a.startupInitAutoUpdateCheck()
+	a.startupReady.Store(true)
 	a.emitRuntimeEvent("app:ready")
 
 	log.Info("应用启动成功")

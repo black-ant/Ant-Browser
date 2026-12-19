@@ -1,5 +1,6 @@
 import type { BrowserProxy } from '../../types'
-import type { URLImportSourceMeta } from './helpers.types'
+import { nextProxyID } from './helpers.clash'
+import { BUILTIN_PROXY_IDS, type URLImportSourceMeta } from './helpers.types'
 
 export function parseTimestampMs(value: string): number {
   const trimmed = value.trim()
@@ -102,36 +103,222 @@ export function collectURLImportSources(list: BrowserProxy[]): URLImportSourceMe
   }
   return Array.from(sourceMap.values())
 }
-export function createExistingProxyPicker(oldSourceProxies: BrowserProxy[]) {
+// 代理名称归一化：与后端 normalizeProxyBindValue 保持一致（去首尾空格 + 小写），
+// 保证"同名"判定在前端与后端（绑定快照重绑）口径相同。
+export function normalizeProxyNameKey(name: string): string {
+  return (name || '').trim().toLowerCase()
+}
+
+// ===== 导入合并：代理池导入与实例侧导入共用同一套规则 =====
+// 不变量：
+//  1. 一条旧行最多被消费一次。旧实现把"同源复用"和"按名覆盖"拆成两份索引，
+//     同一条旧行会被两份索引各命中一次，池子里出现重复 proxyId；
+//     后端 ON CONFLICT(proxy_id) DO UPDATE 会静默吞掉一行（预览里有、池里没有）。
+//  2. 命中旧行时沿用其 proxyId。实例绑定的是 proxyId，覆盖配置后实例无需重选。
+//  3. 订阅里消失的旧节点不物理删除（删除会让绑定它们的实例悬空），只标记异常。
+
+/** 待导入的候选节点：两条导入入口的预览行取最小公共字段 */
+export interface ProxyImportCandidate {
+  proxyName: string
+  proxyConfig: string
+  groupName?: string
+}
+
+export interface ProxyImportMergeParams {
+  /** 当前代理池 */
+  pool: BrowserProxy[]
+  /** 待导入的预览行 */
+  candidates: ProxyImportCandidate[]
+  /** 是否订阅导入：订阅导入才写 source_* 字段并保留消失节点 */
+  isURLImport: boolean
+  /** 订阅源 ID（订阅导入时非空） */
+  sourceId: string
+  sourceUrl: string
+  sourceNamePrefix: string
+  sourceAutoRefresh: boolean
+  sourceRefreshIntervalM: number
+  sourceLastRefreshAt: string
+  /** 拉取订阅内容使用的代理 */
+  sourceFetchProxyId?: string
+  /** 覆盖同名代理：按名称接管同名旧行（默认关闭） */
+  overwriteByName: boolean
+  /** 本次导入的批量 DNS（非 Clash 模式传空串） */
+  importDnsServers: string
+  /** 本次导入的分组名 */
+  importGroupName: string
+}
+
+export interface ProxyImportMergeResult {
+  /** 合并后的完整代理池 */
+  proxies: BrowserProxy[]
+  /** 本次导入涉及的节点（新增 + 复用/覆盖） */
+  imported: BrowserProxy[]
+  /** 被接管的手工节点旧 proxyId */
+  overwrittenIds: string[]
+  /** 配置被更新的旧节点数量 */
+  updatedCount: number
+  /** 新增节点数量 */
+  addedCount: number
+}
+
+function pushProxyBucket(map: Map<string, BrowserProxy[]>, key: string, item: BrowserProxy): void {
+  if (!key) return
+  const bucket = map.get(key)
+  if (bucket) {
+    bucket.push(item)
+    return
+  }
+  map.set(key, [item])
+}
+
+export function mergeImportedProxies(params: ProxyImportMergeParams): ProxyImportMergeResult {
+  const {
+    pool,
+    candidates,
+    isURLImport,
+    sourceId,
+    sourceUrl,
+    sourceNamePrefix,
+    sourceAutoRefresh,
+    sourceRefreshIntervalM,
+    sourceLastRefreshAt,
+    sourceFetchProxyId,
+    overwriteByName,
+    importDnsServers,
+    importGroupName,
+  } = params
+
+  const scope = (sourceId || '').trim()
+  const oldSourceProxies = isURLImport
+    ? pool.filter(item => (item.sourceId || '').trim() === scope)
+    : []
+
+  // 可接管范围：
+  //  - 本次订阅自身的节点：始终可沿用旧 proxyId（订阅刷新语义，名称命中即更新配置）；
+  //  - 无订阅归属的手工节点：仅在开启"覆盖同名代理"时按名称接管；
+  //  - 其它订阅的节点：永不改写，避免实例被静默改指向别的机场。
+  // 同源节点排在手工节点之前：同名时优先沿用本订阅自己的旧行，
+  // 避免把订阅节点"降级"成接管手工节点。
+  const isOverwritable = (item: BrowserProxy): boolean => {
+    if (!item?.proxyId) return false
+    if (BUILTIN_PROXY_IDS.has(item.proxyId)) return false
+    if ((item.proxyConfig || '').trim() === 'direct://') return false
+    return true
+  }
+  const sameSourceRows = pool.filter(item =>
+    isURLImport && scope !== '' && isOverwritable(item) && (item.sourceId || '').trim() === scope)
+  const manualRows = pool.filter(item =>
+    overwriteByName && isOverwritable(item) && (item.sourceId || '').trim() === '')
+  const reusable = [...sameSourceRows, ...manualRows]
+
   const exactMap = new Map<string, BrowserProxy[]>()
   const nameMap = new Map<string, BrowserProxy[]>()
-
-  oldSourceProxies.forEach((item) => {
-    const exactKey = `${item.proxyName}|||${item.proxyConfig}`
-    const exactList = exactMap.get(exactKey) || []
-    exactList.push(item)
-    exactMap.set(exactKey, exactList)
-
-    const nameKey = item.proxyName
-    const nameList = nameMap.get(nameKey) || []
-    nameList.push(item)
-    nameMap.set(nameKey, nameList)
+  reusable.forEach(item => {
+    pushProxyBucket(exactMap, `${normalizeProxyNameKey(item.proxyName)}|||${item.proxyConfig}`, item)
+    pushProxyBucket(nameMap, normalizeProxyNameKey(item.proxyName), item)
   })
 
-  return (name: string, configText: string): BrowserProxy | null => {
-    const exactKey = `${name}|||${configText}`
-    const exactList = exactMap.get(exactKey)
-    if (exactList && exactList.length > 0) {
-      const item = exactList.shift()
-      if (item?.proxyId) return item
-    }
-
-    const nameList = nameMap.get(name)
-    if (nameList && nameList.length > 0) {
-      const item = nameList.shift()
-      if (item?.proxyId) return item
+  // 已消费的旧行：同一行只能被接管一次，否则池子里会出现重复 proxyId。
+  const consumed = new Set<string>()
+  const take = (bucket: BrowserProxy[] | undefined): BrowserProxy | null => {
+    while (bucket && bucket.length > 0) {
+      const item = bucket.shift()
+      if (!item || consumed.has(item.proxyId)) continue
+      consumed.add(item.proxyId)
+      return item
     }
     return null
+  }
+  const matchExisting = (name: string, config: string): BrowserProxy | null =>
+    take(exactMap.get(`${normalizeProxyNameKey(name)}|||${config}`)) ||
+    take(nameMap.get(normalizeProxyNameKey(name)))
+
+  const imported: BrowserProxy[] = []
+  const overwrittenIds: string[] = []
+  const refreshedNames = new Set<string>()
+  let reusedCount = 0
+  let updatedCount = 0
+
+  candidates.forEach(item => {
+    const hit = matchExisting(item.proxyName, item.proxyConfig)
+    const nameKey = normalizeProxyNameKey(item.proxyName)
+    if (nameKey) refreshedNames.add(nameKey)
+    const configChanged = !!hit && (hit.proxyConfig || '') !== (item.proxyConfig || '')
+    if (hit) {
+      reusedCount += 1
+      // 同源复用：订阅刷新语义，沿用旧行并更新配置。
+      // 跨归属命中：手工节点被本次导入接管，绑定它的实例会自动切到新配置。
+      const reusedSameSource = isURLImport && (hit.sourceId || '').trim() === scope
+      if (!reusedSameSource) {
+        overwrittenIds.push(hit.proxyId)
+        updatedCount += 1
+      } else if (configChanged) {
+        updatedCount += 1
+      }
+    }
+    imported.push({
+      proxyId: hit?.proxyId || nextProxyID(),
+      proxyName: item.proxyName,
+      proxyConfig: item.proxyConfig,
+      // 配置已变时旧的内核指定可能与新协议不兼容（如 socks5 指定的 xray 被 hysteria2 覆盖），
+      // 丢弃旧值回退 auto，由当前连接栈按新协议重新选择。
+      preferredKernel: configChanged ? undefined : hit?.preferredKernel || undefined,
+      dnsServers: (importDnsServers || '').trim() || hit?.dnsServers || undefined,
+      groupName: (item.groupName || '').trim() || (importGroupName || '').trim() || hit?.groupName || undefined,
+      sourceId: isURLImport ? scope || undefined : hit?.sourceId,
+      sourceUrl: isURLImport ? sourceUrl || undefined : hit?.sourceUrl,
+      sourceNamePrefix: isURLImport ? sourceNamePrefix || undefined : hit?.sourceNamePrefix,
+      sourceAutoRefresh: isURLImport ? sourceAutoRefresh : hit?.sourceAutoRefresh,
+      sourceRefreshIntervalM: isURLImport ? sourceRefreshIntervalM : hit?.sourceRefreshIntervalM,
+      sourceLastRefreshAt: isURLImport ? sourceLastRefreshAt || undefined : hit?.sourceLastRefreshAt,
+      sourceFetchProxyId: isURLImport ? sourceFetchProxyId : hit?.sourceFetchProxyId,
+      // 旧行的异常标记必须清掉：节点已由本次导入重新提供。
+      sourceLastRefreshError: '',
+      sourceMissing: false,
+      sourceMissingSince: '',
+    })
+  })
+
+  // 与后端订阅刷新语义一致：名称匹配不上的旧节点不删除，
+  // 保留在池内并标记异常（实例绑定不动），订阅里重新出现时自动恢复。
+  // 保留行同步该源的新配置，避免同一源出现两套开关/间隔/拉取代理。
+  const keptMissing = isURLImport
+    ? buildKeptMissingSourceProxies(
+      oldSourceProxies.filter(item => !consumed.has(item.proxyId)),
+      refreshedNames,
+      {
+        sourceAutoRefresh,
+        sourceRefreshIntervalM,
+        sourceFetchProxyId,
+      },
+    )
+    : []
+
+  const overwrittenIdSet = new Set(overwrittenIds)
+  let nextPool: BrowserProxy[]
+  if (isURLImport) {
+    nextPool = pool
+      .filter(item => (item.sourceId || '').trim() !== scope && !overwrittenIdSet.has(item.proxyId))
+      .concat(imported, keptMissing)
+  } else if (overwrittenIdSet.size > 0) {
+    // 手工导入覆盖：原地替换同名行（保持排序），其余新节点追加在末尾。
+    const replacedById = new Map<string, BrowserProxy>()
+    imported.forEach(item => {
+      if (overwrittenIdSet.has(item.proxyId)) replacedById.set(item.proxyId, item)
+    })
+    const replaced = pool.map(item => replacedById.get(item.proxyId) || item)
+    const appended = imported.filter(item => !overwrittenIdSet.has(item.proxyId))
+    nextPool = [...replaced, ...appended]
+  } else {
+    nextPool = [...pool, ...imported]
+  }
+
+  return {
+    proxies: nextPool,
+    imported,
+    overwrittenIds,
+    updatedCount,
+    addedCount: imported.length - reusedCount,
   }
 }
 
@@ -140,13 +327,15 @@ export function createExistingProxyPicker(oldSourceProxies: BrowserProxy[]) {
 // 订阅里重新出现时自动恢复。代理池导入与 ProxyPicker 导入两条路径共用，
 // overrides 用于把该源新配置（开关/间隔/拉取代理）同步到保留行，
 // 避免"同一源两套配置"让后端聚合出不确定的值。
+// refreshedNames 走归一化名称（去空格 + 小写），与后端 nameBuckets 口径一致，
+// 避免"HK-01 / hk-01"大小写不同导致旧行既被覆盖又被当成缺失行重复写回。
 export function buildKeptMissingSourceProxies(
   oldSourceProxies: BrowserProxy[],
   refreshedNames: Set<string>,
   overrides: Partial<BrowserProxy> = {},
 ): BrowserProxy[] {
   return oldSourceProxies
-    .filter(item => !refreshedNames.has((item.proxyName || '').trim()))
+    .filter(item => !refreshedNames.has(normalizeProxyNameKey(item.proxyName)))
     .map(item => ({
       ...item,
       sourceMissing: true,
