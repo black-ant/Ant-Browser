@@ -32,13 +32,16 @@ func (a *App) resetManagedSettings() error {
 
 	defaults := config.DefaultConfig()
 	previous := *a.config
+	previousServerHost := ""
 	previousServerPort := 0
 	if a.launchServer != nil {
+		previousServerHost = a.launchServer.Host()
 		previousServerPort = a.launchServer.Port()
 	}
+	targetServerHost := defaults.LaunchServer.Host
 	targetServerPort := defaults.LaunchServer.Port
-	if a.launchServer != nil && previousServerPort != targetServerPort {
-		if err := ensureLaunchServerPortAvailable(targetServerPort); err != nil {
+	if a.launchServer != nil && (previousServerHost != targetServerHost || previousServerPort != targetServerPort) {
+		if err := ensureLaunchServerPortAvailable(targetServerHost, targetServerPort); err != nil {
 			return fmt.Errorf("重置 LaunchServer 端口失败：%w", err)
 		}
 	}
@@ -56,8 +59,8 @@ func (a *App) resetManagedSettings() error {
 	}
 
 	if a.launchServer != nil {
-		if previousServerPort != targetServerPort {
-			if err := a.restartLaunchServer(targetServerPort); err != nil {
+		if previousServerHost != targetServerHost || previousServerPort != targetServerPort {
+			if err := a.restartLaunchServer(targetServerHost, targetServerPort); err != nil {
 				*a.config = previous
 				if rollbackErr := a.config.Save(configPath); rollbackErr != nil {
 					return fmt.Errorf("重置 LaunchServer 失败：%w；恢复配置失败：%v", err, rollbackErr)
@@ -74,7 +77,7 @@ func (a *App) resetManagedSettings() error {
 	}
 
 	if err := a.removeBackupLocalConfigs(); err != nil {
-		rollbackErr := a.rollbackManagedSettings(previous, previousServerPort)
+		rollbackErr := a.rollbackManagedSettings(previous, previousServerHost, previousServerPort)
 		if rollbackErr != nil {
 			return fmt.Errorf("删除本地备份凭据失败：%w；恢复设置失败：%v", err, rollbackErr)
 		}
@@ -117,14 +120,15 @@ func (s *backupScheduler) applyResetSettings(settings config.BackupConfig) {
 	s.mu.Unlock()
 }
 
-func (a *App) rollbackManagedSettings(previous config.Config, previousServerPort int) error {
+func (a *App) rollbackManagedSettings(previous config.Config, previousServerHost string, previousServerPort int) error {
 	*a.config = previous
 	rollbackErrors := make([]error, 0, 2)
 
 	if a.launchServer != nil {
+		currentServerHost := a.launchServer.Host()
 		currentServerPort := a.launchServer.Port()
-		if currentServerPort != previousServerPort {
-			if err := a.restartLaunchServer(previousServerPort); err != nil {
+		if currentServerHost != previousServerHost || currentServerPort != previousServerPort {
+			if err := a.restartLaunchServer(previousServerHost, previousServerPort); err != nil {
 				rollbackErrors = append(rollbackErrors, fmt.Errorf("恢复 LaunchServer 失败：%w", err))
 			}
 		} else {

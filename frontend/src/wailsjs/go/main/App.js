@@ -858,8 +858,8 @@ export function SaveBrowserSettings(arg1) {
   return window['go']['main']['App']['SaveBrowserSettings'](arg1);
 }
 
-export function SaveLaunchServerSettings(arg1) {
-  return window['go']['main']['App']['SaveLaunchServerSettings'](arg1);
+export function SaveLaunchServerSettings(arg1, arg2) {
+  return window['go']['main']['App']['SaveLaunchServerSettings'](arg1, arg2);
 }
 
 export function SaveProxyCheckSettings(arg1) {

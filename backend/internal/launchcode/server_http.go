@@ -24,10 +24,10 @@ func (s *LaunchServer) buildMux() *http.ServeMux {
 	return mux
 }
 
-func (s *LaunchServer) buildHandler(includeLocalhost bool) http.Handler {
+func (s *LaunchServer) buildHandler(restrictLocalhost bool) http.Handler {
 	var handler http.Handler = s.buildMux()
 	handler = s.apiAuthMiddleware(handler)
-	if includeLocalhost {
+	if restrictLocalhost {
 		handler = s.localhostMiddleware(handler)
 	}
 	return handler

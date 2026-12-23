@@ -438,7 +438,7 @@ export function SaveBrowserProxyVirtualGroup(arg1:config.BrowserProxyVirtualGrou
 
 export function SaveBrowserSettings(arg1:browser.Settings):Promise<void>;
 
-export function SaveLaunchServerSettings(arg1:number):Promise<Record<string, any>>;
+export function SaveLaunchServerSettings(arg1:string,arg2:number):Promise<Record<string, any>>;
 
 export function SaveProxyCheckSettings(arg1:config.ProxyCheckConfig):Promise<void>;
 
