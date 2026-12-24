@@ -51,9 +51,9 @@ if ($RelaunchPath -and (Test-Path -LiteralPath $RelaunchPath)) {
     $before = (Get-Item -LiteralPath $RelaunchPath).LastWriteTimeUtc
 }
 
-# 静默安装：NSIS 的 /S 不弹界面；安装完成后由脚本重新拉起新版本。
-# 安装包内部遇到被占用文件时会弹 MessageBox，静默模式下也会显示，所以这里必须带超时，
-# 避免等待脚本永久挂住、既不重启也不报错。
+# Silent install: NSIS /S shows no UI; this script relaunches the new version afterwards.
+# The installer can still pop a MessageBox for locked files even in silent mode, so a timeout
+# is required to avoid waiting forever without either relaunching or reporting an error.
 $silentOk = $false
 $installStuck = $false
 for ($attempt = 1; $attempt -le 3; $attempt++) {
@@ -82,7 +82,7 @@ if ($silentOk -and $before -and $after -and ($before -eq $after)) {
 }
 
 if (-not $silentOk -and -not $installStuck) {
-    # 静默失败时退回可见安装向导，避免用户什么都没看到。
+    # Fall back to the visible installer wizard on silent failure so the user sees something.
     try {
         Start-Process -FilePath $Installer -ErrorAction Stop
         Write-Log 'interactive installer launched'
@@ -93,7 +93,7 @@ if (-not $silentOk -and -not $installStuck) {
     exit 1
 }
 if ($installStuck) {
-    # 已有安装实例在运行，不再启动第二个，避免重复安装。
+    # An installer instance is already running; do not start a second one.
     Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
     exit 1
 }
@@ -109,7 +109,11 @@ if ($RelaunchPath -and (Test-Path -LiteralPath $RelaunchPath)) {
 Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
 exit 0
 `
-	if err := os.WriteFile(scriptPath, []byte(script), 0o644); err != nil {
+	// 纯 ASCII 脚本 + UTF-8 BOM：PowerShell 5.1 在中文(GBK)区域下读取无 BOM 的 UTF-8
+	// 会按 ANSI 解码，注释中的多字节序列可能吞掉换行导致解析失败、脚本秒退且不写日志。
+	// 双保险避免今后有人在脚本里加入非 ASCII 字符时重蹈覆辙。
+	scriptContent := append([]byte{0xEF, 0xBB, 0xBF}, []byte(script)...)
+	if err := os.WriteFile(scriptPath, scriptContent, 0o644); err != nil {
 		return err
 	}
 
