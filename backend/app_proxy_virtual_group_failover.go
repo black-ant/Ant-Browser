@@ -2,6 +2,7 @@ package backend
 
 import (
 	"context"
+	"sort"
 	"strings"
 	"time"
 
@@ -234,6 +235,38 @@ func (a *App) markProxyDegradedInAllGroups(proxyID string, cause error, connecto
 	_, byProxy := a.virtualGroupSnapshotData()
 	for _, group := range byProxy[strings.ToLower(proxyID)] {
 		a.markVirtualGroupMemberDegraded(group, proxyID, cause, connectorType)
+	}
+}
+
+// profileIDsUsingProxy 返回当前桥接绑定到 proxyID 的运行中实例 ID 列表。
+func (a *App) profileIDsUsingProxy(proxyID string) []string {
+	proxyID = strings.ToLower(strings.TrimSpace(proxyID))
+	if a == nil || proxyID == "" {
+		return nil
+	}
+	a.bridgeMu.Lock()
+	defer a.bridgeMu.Unlock()
+	ids := make([]string, 0)
+	for profileID, ref := range a.profileBridgeRefs {
+		if strings.EqualFold(strings.TrimSpace(ref.ProxyID), proxyID) {
+			ids = append(ids, profileID)
+		}
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+// scheduleDegradedProxyFailover 在成员被判定降级后，为所有正在使用该代理的运行中实例调度故障切换。
+// 包含定时探测达阈值降级与手动测速强信号降级；与桥接死亡切换共用 handleVirtualGroupProxyFailure
+// 的冷却/次数保护，避免探测抖动引发实例反复重启。
+func (a *App) scheduleDegradedProxyFailover(proxyID string, trigger string, cause error, connectorType string) {
+	proxyID = strings.TrimSpace(proxyID)
+	if proxyID == "" || a == nil || a.config == nil || !a.config.ProxyCheck.IsRuntimeFailoverEnabled() {
+		return
+	}
+	connectorType = a.normalizeMemberStateConnectorType(connectorType)
+	for _, profileID := range a.profileIDsUsingProxy(proxyID) {
+		a.scheduleVirtualGroupProxyFailure(profileID, proxyID, trigger, cause, connectorType)
 	}
 }
 

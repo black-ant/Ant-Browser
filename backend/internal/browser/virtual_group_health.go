@@ -21,7 +21,7 @@ type MemberHealthPolicy struct {
 
 const (
 	defaultDegradeFailureThreshold = 2
-	defaultRestoreSuccessThreshold = 2
+	defaultRestoreSuccessThreshold = 1
 	defaultMemberFailureRetry      = 5 * time.Minute
 	memberHealthCounterCeiling     = 100
 	memberHealthBackoffFloor       = time.Minute
@@ -71,11 +71,14 @@ func NextMemberState(prev ProxyVirtualGroupMemberState, outcome MemberProbeOutco
 		next.LastSuccessAt = next.LastProbeAt
 		next.LastError = ""
 		switch next.State {
-		case MemberStateDegraded:
-			next.State = MemberStateRecovering
-		case MemberStateRecovering:
+		case MemberStateDegraded, MemberStateRecovering:
+			// 一次成功即恢复（默认 RestoreSuccessThreshold=1）：degraded 直接回到 healthy，
+			// 不再经过不参与轮询的 recovering 观察态。若显式配置更高阈值，则先进入 recovering
+			// 再在达到阈值时升为 healthy，保留可配置性。
 			if next.ConsecutiveSuccesses >= policy.RestoreSuccessThreshold {
 				next.State = MemberStateHealthy
+			} else {
+				next.State = MemberStateRecovering
 			}
 		default:
 			next.State = MemberStateHealthy

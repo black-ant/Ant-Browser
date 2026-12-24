@@ -445,6 +445,8 @@ func (a *App) recordVirtualGroupMemberProbe(proxyID string, outcome browser.Memb
 
 	policy := a.memberHealthPolicy()
 	dao := a.browserMgr.ProxyVirtualGroupMemberStateDAO
+	degradedNow := false
+	var degradeCause error
 	for _, group := range groups {
 		// 纯 config 模式下的历史分组可能没有 group_id，无法作为主键落库。
 		if strings.TrimSpace(group.GroupId) == "" {
@@ -472,6 +474,16 @@ func (a *App) recordVirtualGroupMemberProbe(proxyID string, outcome browser.Memb
 		// 每次写入都可能更新 NextProbeAt / 状态，缓存必须失效。
 		a.invalidateVirtualGroupMemberStateGate()
 		if previous.State != next.State {
+			if next.State == browser.MemberStateDegraded && previous.State != browser.MemberStateDegraded {
+				degradedNow = true
+				if degradeCause == nil {
+					message := strings.TrimSpace(outcome.Error)
+					if message == "" {
+						message = "虚拟分组成员探测失败"
+					}
+					degradeCause = fmt.Errorf("%s", message)
+				}
+			}
 			logger.New("VirtualGroup").Info("虚拟分组成员健康状态变化",
 				logger.F("group_id", group.GroupId),
 				logger.F("group_name", group.GroupName),
@@ -491,6 +503,10 @@ func (a *App) recordVirtualGroupMemberProbe(proxyID string, outcome browser.Memb
 				"at":            next.LastProbeAt,
 			})
 		}
+	}
+	// 定时探测把成员降级后，正在使用该代理的运行中实例应自动切到组内其他可用成员。
+	if degradedNow {
+		a.scheduleDegradedProxyFailover(proxyID, "probe_degraded", degradeCause, outcome.ConnectorType)
 	}
 }
 
@@ -555,6 +571,10 @@ func (a *App) applyManualProxyProbe(result ProxyTestResult) {
 			continue
 		}
 		a.markVirtualGroupMemberDegraded(group, proxyID, cause, result.connectorType)
+	}
+	// 手动测速失败是强信号：降级后同样让正在使用该代理的运行中实例自动切换。
+	if !result.Ok && cause != nil {
+		a.scheduleDegradedProxyFailover(proxyID, "manual_degraded", cause, result.connectorType)
 	}
 }
 
