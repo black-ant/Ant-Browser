@@ -7,7 +7,9 @@ import (
 	"time"
 )
 
-func (a *App) orderVirtualProxyCandidates(groupKey string, group browser.ProxyVirtualGroup, candidates []BrowserProxy, allProxies []BrowserProxy) ([]BrowserProxy, []string) {
+// orderVirtualProxyCandidates 按策略生成候选顺序。
+// excludeProfileID 可选，用于排除正在选点的实例自身占用的代理（如故障切换重启前旧桥接尚未释放）。
+func (a *App) orderVirtualProxyCandidates(groupKey string, group browser.ProxyVirtualGroup, candidates []BrowserProxy, allProxies []BrowserProxy, excludeProfileID ...string) ([]BrowserProxy, []string) {
 	memberIDs := make([]string, 0, len(allProxies))
 	seenIDs := make(map[string]struct{}, len(allProxies))
 	for _, member := range browser.ExpandProxyVirtualGroup(group, allProxies) {
@@ -55,7 +57,63 @@ func (a *App) orderVirtualProxyCandidates(groupKey string, group browser.ProxyVi
 			ordered = append(ordered, candidate)
 		}
 	}
+	// 同组多实例并发时优先分散到「未被运行中实例占用」的成员，减少共享同一出口。
+	// 稳定分区：各组内保留原有策略顺序（round_robin 游标 / sticky 偏好或保持），
+	// 仅把空闲成员整体提到已占用成员之前；异常轮换走同一入口，因此同样生效。
+	selfProfileID := ""
+	if len(excludeProfileID) > 0 {
+		selfProfileID = strings.TrimSpace(excludeProfileID[0])
+	}
+	ordered = a.preferUnusedVirtualProxyCandidates(ordered, selfProfileID)
 	return ordered, memberIDs
+}
+
+// preferUnusedVirtualProxyCandidates 稳定地把未被其他运行实例占用的候选排到前面。
+// sticky / round_robin 共用此逻辑，启动时选点与故障切换轮换都经过 orderVirtualProxyCandidates。
+func (a *App) preferUnusedVirtualProxyCandidates(ordered []BrowserProxy, excludeProfileID string) []BrowserProxy {
+	if len(ordered) <= 1 || a == nil {
+		return ordered
+	}
+	inUse := a.virtualGroupInUseProxies(excludeProfileID)
+	if len(inUse) == 0 {
+		return ordered
+	}
+	unused := make([]BrowserProxy, 0, len(ordered))
+	used := make([]BrowserProxy, 0, len(ordered))
+	for _, candidate := range ordered {
+		proxyID := strings.ToLower(strings.TrimSpace(candidate.ProxyId))
+		if _, busy := inUse[proxyID]; busy {
+			used = append(used, candidate)
+		} else {
+			unused = append(unused, candidate)
+		}
+	}
+	if len(used) == 0 {
+		return ordered
+	}
+	return append(unused, used...)
+}
+
+// virtualGroupInUseProxies 返回当前被运行中实例占用的代理 ID 集合（小写）。
+// excludeProfileID 指定的实例自身占用不计入，避免重启/故障切换时把旧绑定当成“已被占用”。
+func (a *App) virtualGroupInUseProxies(excludeProfileID string) map[string]struct{} {
+	inUse := make(map[string]struct{})
+	if a == nil {
+		return inUse
+	}
+	excludeProfileID = strings.TrimSpace(excludeProfileID)
+	a.bridgeMu.Lock()
+	defer a.bridgeMu.Unlock()
+	for profileID, ref := range a.profileBridgeRefs {
+		if excludeProfileID != "" && strings.EqualFold(strings.TrimSpace(profileID), excludeProfileID) {
+			continue
+		}
+		proxyID := strings.ToLower(strings.TrimSpace(ref.ProxyID))
+		if proxyID != "" {
+			inUse[proxyID] = struct{}{}
+		}
+	}
+	return inUse
 }
 
 // stickyVirtualGroupStartIndex 计算 sticky 策略的起始下标。
@@ -267,7 +325,7 @@ func (a *App) pickVirtualGroupStartProxies(group browser.ProxyVirtualGroup, prox
 	if len(pool) == 0 {
 		pool = retryable
 	}
-	ordered, memberOrder := a.orderVirtualProxyCandidates(groupKey, resolved, pool, proxies)
+	ordered, memberOrder := a.orderVirtualProxyCandidates(groupKey, resolved, pool, proxies, profileID)
 	return virtualGroupStartCandidates{
 		group:       resolved,
 		ordered:     ordered,
