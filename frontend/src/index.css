@@ -292,72 +292,52 @@ input, select, textarea {
   animation: modalSurfaceSheenOut 0.38s cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
-/* 弹窗动效 */
+/* 弹窗动效：只驱动 opacity / translate3d，让 WebView2 走合成层。
+   scale 会让带大 box-shadow 的 toast 每帧重新栅格化阴影，关闭 GPU 时明显掉帧。 */
 @keyframes toastIn {
   from {
     opacity: 0;
-    transform: translate3d(18px, -4px, 0) scale(0.97);
+    transform: translate3d(18px, -4px, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes toastOut {
   from {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
   to {
     opacity: 0;
-    transform: translate3d(6px, -2px, 0) scale(0.99);
+    transform: translate3d(6px, -2px, 0);
   }
 }
 
 @keyframes toastSuccessOut {
   from {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
   to {
     opacity: 0;
-    transform: translate3d(0, -2px, 0) scale(0.99);
+    transform: translate3d(0, -2px, 0);
   }
 }
 
-/* 焦点遮罩同理：模糊半径必须静态，动画只驱动 opacity，
-   否则每帧都要按新半径重算整屏虚化（GPU 关闭时代价极高） */
-@keyframes toastFocusIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes toastFocusOut {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
+/* error 红框只做透明度呼吸，不再 scale：伪元素带 border-radius + box-shadow，
+   缩放会让整张卡片逐帧重绘，是 error 弹窗比其它类型更卡的主因。 */
 @keyframes toastErrorRing {
   0% {
     opacity: 0;
-    transform: scale(0.98);
   }
   24% {
     opacity: 0.9;
-    transform: scale(1);
   }
   100% {
     opacity: 0;
-    transform: scale(1.03);
   }
 }
 
@@ -415,27 +395,24 @@ input, select, textarea {
   animation: toastErrorRing 0.85s ease-out 0.04s both;
 }
 
-/* 通知聚焦遮罩：只做纯色变暗，不再对整屏做 backdrop-filter。
-   全屏虚化在关闭 GPU 的 WebView2 上是每次通知都付一次的整屏软件模糊，
-   而 alpha 只有 0.04~0.12，去掉后观感几乎无差别。 */
+/* 通知聚焦遮罩：纯色变暗，不做整屏 backdrop-filter，也不做整屏 opacity 动画。
+   fixed inset-0 全屏层每帧改 opacity 在关闭 GPU 的 WebView2 上会拖慢整个弹窗的弹出，
+   而 alpha 只有 0.04~0.12，静态呈现观感几乎无差别。 */
 .toast-focus-backdrop {
   --toast-focus-rgb: 15 23 42;
   --toast-focus-alpha: 0.04;
   background: rgb(var(--toast-focus-rgb) / var(--toast-focus-alpha));
-  animation: toastFocusIn 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: opacity;
+  opacity: 1;
 }
 
 [data-theme='dark'] .toast-focus-backdrop {
   --toast-focus-rgb: 0 0 0;
 }
 
+/* 离场同样不做全屏动画：遮罩 alpha 极低，突然消失几乎不可察觉，
+   但每帧重算整屏透明度在软件渲染下是实打实的卡顿。 */
 .toast-focus-backdrop.toast-focus-leaving {
-  animation: toastFocusOut 0.36s cubic-bezier(0.4, 0, 0.2, 1) both;
-}
-
-.toast-focus-backdrop.toast-focus-success.toast-focus-leaving {
-  animation-duration: 0.46s;
+  opacity: 0;
 }
 
 .toast-focus-success {
@@ -452,11 +429,6 @@ input, select, textarea {
 
 .toast-focus-error {
   --toast-focus-alpha: 0.12;
-  animation-duration: 0.36s;
-}
-
-.toast-focus-backdrop.toast-focus-error.toast-focus-leaving {
-  animation-duration: 0.32s;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -469,8 +441,6 @@ input, select, textarea {
   .animate-modal-out,
   .animate-modal-in::after,
   .animate-modal-out::after,
-  .toast-focus-backdrop,
-  .toast-focus-backdrop.toast-focus-leaving,
   .toast-error::after {
     animation-duration: 0.01ms !important;
   }

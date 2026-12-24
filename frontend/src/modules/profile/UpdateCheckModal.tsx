@@ -164,7 +164,7 @@ export function UpdateCheckModal({ open, onClose, currentVersion }: UpdateCheckM
 
   const startDownload = async (autoInstall: boolean) => {
     if (downloading || installing) return
-    if (!updateAvailable) {
+    if (!canDownload) {
       toast.error('当前没有可下载的更新')
       return
     }
@@ -249,14 +249,20 @@ export function UpdateCheckModal({ open, onClose, currentVersion }: UpdateCheckM
   }
 
   const updateAvailable = info?.ok === true && info.updateAvailable
+  // 已是最新也允许重新下载安装同版本（重装/验证安装流程），但状态仍显示“已是最新”、不点亮红点。
+  const canDownloadSameVersion =
+    info?.ok === true &&
+    !!info.latestVersion &&
+    normalizeUpdateVersion(info.latestVersion) === normalizeUpdateVersion(currentVersion)
+  const canDownload = updateAvailable || canDownloadSameVersion
   // 本地已下载的包就是当前最新版本时，直接给安装入口，避免重新下载。
   const downloadedMatchesLatest =
     !!downloaded &&
     !!info?.latestVersion &&
     normalizeUpdateVersion(downloaded.version) === normalizeUpdateVersion(info.latestVersion)
-  // 检查失败时也允许安装已下载的包（版本由后端再次校验）；检查成功但已有更新版本时，要求版本匹配。
-  const canInstallDownloaded = !!downloaded && (!info?.ok || (updateAvailable && downloadedMatchesLatest))
-  const canDownloadAndInstall = updateAvailable || canInstallDownloaded
+  // 检查失败时也允许安装已下载的包（版本由后端再次校验）；检查成功时要求版本与最新包匹配。
+  const canInstallDownloaded = !!downloaded && (!info?.ok || (canDownload && downloadedMatchesLatest))
+  const canDownloadAndInstall = canDownload || canInstallDownloaded
   const versionLabel = currentVersion || info?.currentVersion || '未知'
   const latestVersionLabel = info?.ok && info.latestVersion
     ? `v${info.latestVersion}`
@@ -466,7 +472,7 @@ export function UpdateCheckModal({ open, onClose, currentVersion }: UpdateCheckM
               />
               <p className="mt-1 text-xs text-[var(--color-text-muted)]">{progress?.message || '准备下载…'}</p>
             </div>
-          ) : updateAvailable ? (
+          ) : canDownload ? (
             <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--color-border-muted)] px-3 py-2">
               <span className="text-xs text-[var(--color-text-muted)]">尚未下载</span>
               <Button size="sm" variant="secondary" onClick={handleDownloadOnly} loading={downloading}>

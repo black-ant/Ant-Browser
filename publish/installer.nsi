@@ -360,6 +360,10 @@ Section "Ant Browser (required)" SecMain
   CreateDirectory "$INSTDIR\data"
   SetOutPath "$INSTDIR\data\diagnostics"
   File /r "${STAGINGDIR}\data\diagnostics\*"
+!if /FileExists "${STAGINGDIR}\skills\*"
+  SetOutPath "$INSTDIR\skills"
+  File /r "${STAGINGDIR}\skills\*"
+!endif
   SetOutPath "$INSTDIR"
   ${If} $InstallScope == "machine"
     WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName"     "${PRODUCT_NAME}"
@@ -449,6 +453,8 @@ Section "Uninstall"
   Delete /REBOOTOK "$INSTDIR\Uninstall.exe"
   RMDir /r /REBOOTOK "$INSTDIR\bin"
   RMDir /r /REBOOTOK "$INSTDIR\chrome"
+  RMDir /r /REBOOTOK "$INSTDIR\skills\ant-browser-api"
+  RMDir /REBOOTOK "$INSTDIR\skills"
   ; 快捷方式可能建在当前用户（新装）或所有用户（旧装），两边都清一遍。
   SetShellVarContext current
   Delete /REBOOTOK "$SMPROGRAMS\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk"

@@ -24,6 +24,7 @@ func (s *LaunchServer) launchSuccessPayload(profile *browser.Profile, launchCode
 		"pid":            profile.Pid,
 		"debugPort":      profile.DebugPort,
 		"debugReady":     profile.DebugReady,
+		"background":     profile.Background,
 		"runtimeWarning": profile.RuntimeWarning,
 		"cdpPort":        cdpPort,
 		"cdpUrl":         cdpURL,

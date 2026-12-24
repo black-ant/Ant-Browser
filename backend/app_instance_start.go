@@ -8,6 +8,11 @@ func (a *App) BrowserInstanceStart(profileId string) (*BrowserProfile, error) {
 	return a.browserInstanceStartInternal(profileId, nil, nil, false, false, false, "", "")
 }
 
+// BrowserInstanceStartSilent 后台静默启动实例：窗口从创建起即最小化、不抢焦点。
+func (a *App) BrowserInstanceStartSilent(profileId string) (*BrowserProfile, error) {
+	return a.browserInstanceStartSilentInternal(profileId, nil, nil, false, false, "", "")
+}
+
 func shouldPreferVisibleWindowForStartWithParams(startURLs []string) bool {
 	return len(normalizeNonEmptyStrings(startURLs)) > 0
 }
@@ -43,17 +48,28 @@ func (a *App) shouldAbortBrowserStartForShutdown() bool {
 }
 
 func (a *App) browserInstanceStartInternal(profileId string, extraLaunchArgs []string, startURLs []string, skipDefaultStartURLs bool, preferVisibleWindow bool, forceDirectProxy bool, proxyId string, proxyConfig string) (*BrowserProfile, error) {
+	input := newBrowserStartInput(profileId, extraLaunchArgs, startURLs, skipDefaultStartURLs, preferVisibleWindow, forceDirectProxy, proxyId, proxyConfig)
+	return a.browserInstanceStartWithInput(input)
+}
+
+// browserInstanceStartSilentInternal 走后台静默启动：窗口从创建起即最小化、不抢焦点。
+func (a *App) browserInstanceStartSilentInternal(profileId string, extraLaunchArgs []string, startURLs []string, skipDefaultStartURLs bool, forceDirectProxy bool, proxyId string, proxyConfig string) (*BrowserProfile, error) {
+	input := newBrowserStartInput(profileId, extraLaunchArgs, startURLs, skipDefaultStartURLs, false, forceDirectProxy, proxyId, proxyConfig)
+	input.Silent = true
+	return a.browserInstanceStartWithInput(input)
+}
+
+func (a *App) browserInstanceStartWithInput(input browserStartInput) (*BrowserProfile, error) {
 	if !a.browserInstanceStartAllowed() {
 		return nil, errBrowserStartRuntimeStopped
 	}
-	release, _ := a.acquireInstanceLaunchSlot(profileId)
+	release, _ := a.acquireInstanceLaunchSlot(input.ProfileID)
 	admissionKept := false
 	defer func() {
 		if !admissionKept {
 			release()
 		}
 	}()
-	input := newBrowserStartInput(profileId, extraLaunchArgs, startURLs, skipDefaultStartURLs, preferVisibleWindow, forceDirectProxy, proxyId, proxyConfig)
 	profile, err := a.startBrowserInstanceWithInput(input)
 	if err != nil {
 		return profile, err

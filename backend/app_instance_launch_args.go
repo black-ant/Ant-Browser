@@ -133,6 +133,7 @@ func (a *App) markProfileStoppedLocked(profileId string, profile *BrowserProfile
 	delete(a.browserProcessMonitors, profileId)
 	a.stopProfileWindowMarker(profileId)
 	profile.WindowMarkerCode = ""
+	profile.Background = false
 	profile.Running = false
 	profile.DebugReady = false
 	profile.Pid = 0

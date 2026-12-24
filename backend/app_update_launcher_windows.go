@@ -11,9 +11,16 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
-const updateWaiterLogName = "install-waiter.log"
+const (
+	updateWaiterLogName = "install-waiter.log"
+	// PowerShell 冷启动、杀软扫描脚本文件时首条日志可能延迟数秒写出，
+	// 3 秒太激进，会把已经启动的等待脚本误判成没启动。
+	updateWaiterReadyTimeout = 10 * time.Second
+)
 
 func (a *App) launchUpdateWaiter(pending UpdatePendingInfo) error {
 	dir := a.updateDataPath("updates")
@@ -129,13 +136,16 @@ exit 0
 		return fmt.Errorf("启动更新等待脚本失败: %w", err)
 	}
 	// 等待脚本写第一条日志再放行：否则界面已经退出、安装包却不会被拉起。
-	if err := waitUpdateWaiterReady(logPath, cmd, 3*time.Second); err != nil {
+	if err := waitUpdateWaiterReady(logPath, cmd, updateWaiterReadyTimeout); err != nil {
 		_ = os.Remove(scriptPath)
 		return err
 	}
 	return nil
 }
 
+// waitUpdateWaiterReady 等待脚本写出就绪日志。超时不等于启动失败：PowerShell
+// 冷启动或被安全软件拦截时日志会延迟，只要进程还活着就说明脚本正在执行，应放行，
+// 否则会把正常安装误判成失败并取消退出。仅当进程确实已退出才返回错误。
 func waitUpdateWaiterReady(logPath string, cmd *exec.Cmd, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	for {
@@ -143,11 +153,29 @@ func waitUpdateWaiterReady(logPath string, cmd *exec.Cmd, timeout time.Duration)
 			return nil
 		}
 		if time.Now().After(deadline) {
-			if cmd.Process != nil {
-				_ = cmd.Process.Kill()
+			if processStillRunning(cmd) {
+				return nil
 			}
-			return fmt.Errorf("安装等待脚本没有启动，已取消退出安装；请重试或手动运行安装包")
+			return fmt.Errorf("安装等待脚本未能启动，已取消退出安装；请重试或手动运行安装包")
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+}
+
+// processStillRunning 用 WaitForSingleObject(pid, 0) 判断子进程是否仍在运行，
+// 不阻塞、不吞掉退出码（这里没有调用 cmd.Wait，不会与 Go 的进程回收冲突）。
+func processStillRunning(cmd *exec.Cmd) bool {
+	if cmd == nil || cmd.Process == nil {
+		return false
+	}
+	handle, err := windows.OpenProcess(windows.SYNCHRONIZE|windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(cmd.Process.Pid))
+	if err != nil {
+		return false
+	}
+	defer windows.CloseHandle(handle)
+	waitResult, err := windows.WaitForSingleObject(handle, 0)
+	if err != nil {
+		return false
+	}
+	return waitResult == uint32(windows.WAIT_TIMEOUT)
 }

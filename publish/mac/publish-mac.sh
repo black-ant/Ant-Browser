@@ -241,6 +241,11 @@ if [[ -f "$CHROME_README_SRC" ]]; then
   cp "$CHROME_README_SRC" "$APP_MACOS_DIR/chrome/README.md"
 fi
 
+if [[ -d "$ROOT_DIR/skills/ant-browser-api" ]]; then
+  mkdir -p "$APP_MACOS_DIR/skills"
+  cp -R "$ROOT_DIR/skills/ant-browser-api" "$APP_MACOS_DIR/skills/ant-browser-api"
+fi
+
 ditto "$APP_STAGE" "$APP_EXPORT"
 rm -f "$OUTPUT_DIR/$ZIP_NAME"
 ditto -c -k --sequesterRsrc --keepParent "$APP_EXPORT" "$OUTPUT_DIR/$ZIP_NAME"

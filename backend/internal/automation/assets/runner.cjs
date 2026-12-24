@@ -87,6 +87,7 @@ function buildLaunchRequestBody(defaultSelector, options) {
     'launchArgs',
     'startUrls',
     'skipDefaultStartUrls',
+    'background',
   ]) {
     if (Object.prototype.hasOwnProperty.call(launchOptions, key)) {
       body[key] = launchOptions[key];
@@ -164,6 +165,108 @@ async function runScriptTask(payload, chromium) {
     return response.body;
   };
 
+  // 后台静默补丁：仅当实例以 background:true 启动时安装，保证默认行为完全不变。
+  const silentPatchFlag = '__antSilentPatched';
+  const silentNoopBringToFront = async () => {};
+
+  const patchSilentPageBringToFront = (context) => {
+    if (!context || typeof context.pages !== 'function') return;
+    let pages = [];
+    try {
+      pages = context.pages() || [];
+    } catch {
+      return;
+    }
+    for (const page of pages) {
+      if (!page || typeof page !== 'object') continue;
+      try {
+        if (!Object.prototype.hasOwnProperty.call(page, silentPatchFlag)) {
+          Object.defineProperty(page, silentPatchFlag, { value: true, configurable: true });
+          if (typeof page.bringToFront === 'function') {
+            Object.defineProperty(page, 'bringToFront', {
+              value: silentNoopBringToFront,
+              configurable: true,
+              writable: true,
+            });
+          }
+        }
+      } catch {}
+      try {
+        const proto = Object.getPrototypeOf(page);
+        if (proto && !Object.prototype.hasOwnProperty.call(proto, silentPatchFlag)) {
+          Object.defineProperty(proto, silentPatchFlag, { value: true, configurable: true });
+          if (typeof proto.bringToFront === 'function') {
+            Object.defineProperty(proto, 'bringToFront', {
+              value: silentNoopBringToFront,
+              configurable: true,
+              writable: true,
+            });
+          }
+        }
+      } catch {}
+    }
+  };
+
+  const installSilentPatches = (browser, context) => {
+    if (!context) return;
+    const contextFlag = '__antSilentContextPatched';
+    if (context[contextFlag]) {
+      patchSilentPageBringToFront(context);
+      return;
+    }
+    try {
+      context[contextFlag] = true;
+    } catch {}
+    patchSilentPageBringToFront(context);
+
+    const originalNewPage =
+      typeof context.newPage === 'function' ? context.newPage.bind(context) : null;
+    if (typeof originalNewPage !== 'function') return;
+
+    const fallbackNewPage = async () => {
+      const page = await originalNewPage();
+      patchSilentPageBringToFront(context);
+      return page;
+    };
+
+    context.newPage = async () => {
+      let cdp = null;
+      try {
+        if (browser && typeof browser.newBrowserCDPSession === 'function') {
+          cdp = await browser.newBrowserCDPSession();
+        }
+      } catch {}
+      if (!cdp) return fallbackNewPage();
+      try {
+        const before = new Set(context.pages());
+        try {
+          await cdp.send('Target.createTarget', { url: 'about:blank', background: true });
+        } catch {
+          return fallbackNewPage();
+        }
+        const deadline = Date.now() + 8000;
+        while (Date.now() <= deadline) {
+          const created = (context.pages() || []).find((p) => !before.has(p));
+          if (created) {
+            patchSilentPageBringToFront(context);
+            return created;
+          }
+          await sleep(100);
+        }
+        throw new Error('后台创建页面超时：已通过 Target.createTarget 后台开页，但 Playwright 未在 8s 内附着新页面');
+      } finally {
+        try {
+          await cdp.detach();
+        } catch {}
+      }
+    };
+  };
+
+  const isSilentBackgroundConnection = (session, options) => Boolean(
+    (session && session.background === true) ||
+    (options && options.background === true)
+  );
+
   const connect = async (session = {}, options = {}) => {
     const connectOptions =
       options && typeof options === 'object' && !Array.isArray(options) ? options : {};
@@ -194,10 +297,15 @@ async function runScriptTask(payload, chromium) {
           connectedBrowsers.add(browser);
           const context = browser.contexts()[0] || null;
           const page = context && context.pages().length > 0 ? context.pages()[0] : null;
+          const background = isSilentBackgroundConnection(session, connectOptions);
+          if (background) {
+            installSilentPatches(browser, context);
+          }
           return {
             browser,
             context,
             page,
+            background,
             session: {
               ...session,
               cdpUrl: endpoint,
@@ -234,6 +342,13 @@ async function runScriptTask(payload, chromium) {
       (typeof browser.newContext === 'function' ? await browser.newContext() : null);
     if (!context) {
       throw new Error('browser context is unavailable');
+    }
+
+    if (
+      connection.background === true ||
+      (connection.session && connection.session.background === true)
+    ) {
+      installSilentPatches(browser, context);
     }
 
     return {

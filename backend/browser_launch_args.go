@@ -81,3 +81,48 @@ func appendUniqueString(items []string, value string) []string {
 	}
 	return append(items, value)
 }
+
+// filterSilentVisibleLaunchArgs 剔除会在启动阶段拉起可见窗口或打开启动页的参数，
+// 保证静默启动阶段不创建任何可见窗口。仅作用于本次静默启动，不修改落库配置。
+func filterSilentVisibleLaunchArgs(args []string) []string {
+	if len(args) == 0 {
+		return nil
+	}
+	forcedVisiblePrefixes := []string{
+		"--start-maximized",
+		"--start-fullscreen",
+		"--kiosk",
+		"--app",
+		"--new-window",
+	}
+	out := make([]string, 0, len(args))
+	for _, arg := range args {
+		trimmed := strings.TrimSpace(arg)
+		if trimmed == "" {
+			continue
+		}
+		lower := strings.ToLower(trimmed)
+		drop := false
+		for _, prefix := range forcedVisiblePrefixes {
+			if strings.EqualFold(lower, prefix) || strings.HasPrefix(lower, prefix+"=") {
+				drop = true
+				break
+			}
+		}
+		if !drop && isURLLikeLaunchArg(trimmed) {
+			drop = true
+		}
+		if !drop {
+			out = append(out, trimmed)
+		}
+	}
+	return out
+}
+
+func isURLLikeLaunchArg(arg string) bool {
+	if strings.HasPrefix(arg, "-") {
+		return false
+	}
+	lower := strings.ToLower(arg)
+	return strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "chrome://")
+}

@@ -33,6 +33,7 @@ import {
 import type { AppDownloadedUpdate, AppUpdateInfo, IconKey, ProfilePageData, UpdatePendingInfo, UpdateProgress } from './types'
 import { ProxyNodeSelect } from './ProxyNodeSelect'
 import { resolveUpdateError } from './updateErrors'
+import { normalizeUpdateVersion } from './updatePrefs'
 import { useUpdateDownloadProxies } from './useUpdateDownloadProxies'
 
 const ICON_MAP = {
@@ -346,6 +347,13 @@ export function ProfilePage() {
     },
   ].filter((item) => item.label.trim())
 
+  // 同版本也允许重新下载安装（重装/验证安装流程），但状态仍显示“已是最新”、不点亮红点。
+  const canDownloadUpdate =
+    updateCheck?.ok === true &&
+    (updateCheck.updateAvailable ||
+      (!!updateCheck.latestVersion &&
+        normalizeUpdateVersion(updateCheck.latestVersion) === normalizeUpdateVersion(appVersion)))
+
   return (
     <div className="mx-auto max-w-5xl space-y-4 animate-fade-in">
       <Card padding="lg" className="rounded-[26px]">
@@ -563,7 +571,8 @@ export function ProfilePage() {
                 <RefreshCw className="h-4 w-4" />
                 检查更新
               </Button>
-              {updateCheck?.ok && updateCheck.updateAvailable ? (
+              {/* 已是最新也允许重新下载安装同版本（重装/验证安装流程），但状态仍显示“已是最新”、不点亮红点。 */}
+              {canDownloadUpdate ? (
                 updateProgress?.phase === 'done' ? (
                   <Button size="sm" onClick={() => setConfirmInstall(true)} loading={installing}>
                     退出并安装
@@ -575,7 +584,7 @@ export function ProfilePage() {
                   </Button>
                 )
               ) : null}
-              {updateCheck?.ok && updateCheck.updateAvailable && updateCheck.releaseUrl ? (
+              {updateCheck?.ok && updateCheck.releaseUrl ? (
                 <Button variant="ghost" size="sm" onClick={() => openExternal(updateCheck.releaseUrl)}>
                   打开下载页
                   <ExternalLink className="h-3.5 w-3.5" />

@@ -34,6 +34,7 @@ type Profile struct {
 	GroupId            string   `json:"groupId"` // 所属分组ID
 	LaunchCode         string   `json:"launchCode"`
 	WindowMarkerCode   string   `json:"windowMarkerCode,omitempty"`
+	Background         bool     `json:"background,omitempty"` // 本次运行是否为后台静默启动（仅运行态，不落盘）
 	Running            bool     `json:"running"`
 	DebugPort          int      `json:"debugPort"`
 	DebugReady         bool     `json:"debugReady"`

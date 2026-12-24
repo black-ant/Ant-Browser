@@ -14,6 +14,9 @@ func (a *App) StartInstance(profileId string) (*browser.Profile, error) {
 
 // StartInstanceWithParams 实现 launchcode.BrowserStarterWithParams 接口
 func (a *App) StartInstanceWithParams(profileId string, params launchcode.LaunchRequestParams) (*browser.Profile, error) {
+	if params.Background {
+		return a.browserInstanceStartSilentInternal(profileId, params.LaunchArgs, params.StartURLs, params.SkipDefaultStartURLs, false, params.ProxyId, params.ProxyConfig)
+	}
 	preferVisibleWindow := shouldPreferVisibleWindowForStartWithParams(params.StartURLs)
 	return a.browserInstanceStartInternal(profileId, params.LaunchArgs, params.StartURLs, params.SkipDefaultStartURLs, preferVisibleWindow, false, params.ProxyId, params.ProxyConfig)
 }
@@ -96,6 +99,18 @@ func (a *App) BrowserInstanceStartByCode(code string) (*browser.Profile, error) 
 		return nil, err
 	}
 	return a.BrowserInstanceStart(profileId)
+}
+
+// BrowserInstanceStartByCodeSilent 通过 LaunchCode 后台静默启动实例。
+func (a *App) BrowserInstanceStartByCodeSilent(code string) (*browser.Profile, error) {
+	if a.launchCodeSvc == nil {
+		return nil, fmt.Errorf("launch code service not initialized")
+	}
+	profileId, err := a.launchCodeSvc.Resolve(code)
+	if err != nil {
+		return nil, err
+	}
+	return a.BrowserInstanceStartSilent(profileId)
 }
 
 // GetLaunchServerInfo 返回 LaunchServer 的当前监听信息（Wails 绑定）

@@ -226,6 +226,11 @@ if [[ -f "$CHROME_README_SRC" ]]; then
   cp "$CHROME_README_SRC" "$APP_STAGE/chrome/README.md"
 fi
 
+if [[ -d "$ROOT_DIR/skills/ant-browser-api" ]]; then
+  mkdir -p "$APP_STAGE/skills"
+  cp -R "$ROOT_DIR/skills/ant-browser-api" "$APP_STAGE/skills/ant-browser-api"
+fi
+
 mkdir -p "$OUTPUT_DIR"
 TAR_NAME="AntBrowser-${VERSION}-linux-${ARCH}.tar.gz"
 tar -C "$APP_STAGE" -czf "$OUTPUT_DIR/$TAR_NAME" .
@@ -249,6 +254,10 @@ cp "$APP_STAGE/bin/sing-box" "$INSTALL_ROOT/bin/sing-box"
 if [[ -f "$APP_STAGE/chrome/README.md" ]]; then
   mkdir -p "$INSTALL_ROOT/chrome"
   cp "$APP_STAGE/chrome/README.md" "$INSTALL_ROOT/chrome/README.md"
+fi
+if [[ -d "$APP_STAGE/skills/ant-browser-api" ]]; then
+  mkdir -p "$INSTALL_ROOT/skills"
+  cp -R "$APP_STAGE/skills/ant-browser-api" "$INSTALL_ROOT/skills/ant-browser-api"
 fi
 cp "$APP_ICON_SRC" "$ICON_THEME_ROOT/512x512/apps/${APP_ICON_NAME}.png"
 for size in "${ICON_SIZES[@]}"; do

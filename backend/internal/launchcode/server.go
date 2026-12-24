@@ -33,6 +33,7 @@ type LaunchRequestParams struct {
 	SkipDefaultStartURLs bool     `json:"skipDefaultStartUrls"`
 	ProxyId              string   `json:"proxyId"`
 	ProxyConfig          string   `json:"proxyConfig"`
+	Background           bool     `json:"background"`
 }
 
 // LaunchRequest POST /api/launch 的请求体
