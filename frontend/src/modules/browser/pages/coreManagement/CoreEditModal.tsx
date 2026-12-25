@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import { Button, FormItem, Input, Modal } from '../../../../shared/components'
 import type { BrowserCoreValidateResult } from '../../types'
 import type { CoreEditForm } from '../coreManagement.types'
+import { KernelFields } from '../../kernels'
 
 interface CoreEditModalProps {
   open: boolean
@@ -62,6 +63,7 @@ export function CoreEditModal({
             </p>
           )}
         </FormItem>
+        <KernelFields isEditing={isEditing} form={form} setForm={setForm} />
       </div>
     </Modal>
   )

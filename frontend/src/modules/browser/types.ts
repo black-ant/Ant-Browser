@@ -329,6 +329,8 @@ export interface BrowserCore {
   coreName: string
   corePath: string
   isDefault: boolean
+  coreBackend?: string
+  coreEnv?: string[]
 }
 
 export interface BrowserCoreInput {
@@ -336,6 +338,8 @@ export interface BrowserCoreInput {
   coreName: string
   corePath: string
   isDefault: boolean
+  coreBackend?: string
+  coreEnv?: string[]
 }
 
 export interface BrowserCoreValidateResult {

@@ -4,6 +4,7 @@ import { Badge, Button, Card, ConfirmModal, Table, toast } from '../../../shared
 import type { TableColumn } from '../../../shared/components/Table'
 import type { BrowserCore, BrowserCoreInput, BrowserCoreValidateResult, BrowserSettings, BrowserCoreExtended, BrowserProxy } from '../types'
 import { fetchBrowserCores, saveBrowserCore, deleteBrowserCore, setDefaultBrowserCore, validateBrowserCorePath, openCorePath, fetchBrowserSettings, saveBrowserSettings, fetchCoreExtendedInfo, scanBrowserCores, importLocalBrowserCore, BrowserCoreDownload, fetchBrowserProxies, redownloadBrowserCore } from '../api'
+import { KernelCell, kernelFormOf, kernelInputOf, validateCorePath } from '../kernels'
 import { Environment, EventsOn, EventsOff } from '../../../wailsjs/runtime/runtime'
 import { CoreDownloadModal } from './coreManagement/CoreDownloadModal'
 import { CoreEditModal } from './coreManagement/CoreEditModal'
@@ -135,6 +136,7 @@ export function CoreManagementPage() {
             pathMessage: result.message,
             chromeVersion: extended?.chromeVersion || '',
             instanceCount: extended?.instanceCount || 0,
+            coreBackend: core.coreBackend,
           }
         })
       )
@@ -145,14 +147,14 @@ export function CoreManagementPage() {
   }
 
   // 防抖验证路径
-  const validatePath = useCallback(async (path: string) => {
+  const validatePath = useCallback(async (path: string, kernel?: string) => {
     if (!path.trim()) {
       setPathValidResult(null)
       return
     }
     setPathValidating(true)
     try {
-      const result = await validateBrowserCorePath(path)
+      const result = await validateCorePath(path, kernel)
       setPathValidResult(result)
     } finally {
       setPathValidating(false)
@@ -164,15 +166,15 @@ export function CoreManagementPage() {
     fetchBrowserProxies().then(setProxies)
     const timer = setTimeout(() => {
       if (editModalOpen && editForm.corePath) {
-        validatePath(editForm.corePath)
+        validatePath(editForm.corePath, editForm.coreBackend)
       }
     }, 500)
     return () => clearTimeout(timer)
-  }, [editForm.corePath, editModalOpen, validatePath])
+  }, [editForm.corePath, editForm.coreBackend, editModalOpen, validatePath])
 
   // 表格列定义
   const columns: TableColumn<CoreDisplayInfo>[] = [
-    { key: 'coreName', title: '内核名称', width: '150px' },
+    { key: 'coreName', title: '内核名称', width: '190px', render: (val, record) => <KernelCell name={val as string} coreId={record.coreId} kernel={record.coreBackend} /> },
     { key: 'corePath', title: '内核路径', width: '180px' },
     {
       key: 'chromeVersion',
@@ -296,7 +298,7 @@ export function CoreManagementPage() {
     const core = cores.find(c => c.coreId === record.coreId)
     if (core) {
       setEditingCore(core)
-      setEditForm({ coreName: core.coreName, corePath: core.corePath })
+      setEditForm({ coreName: core.coreName, corePath: core.corePath, ...kernelFormOf(core) })
       setPathValidResult({ valid: record.pathValid, message: record.pathMessage })
       setEditModalOpen(true)
     }
@@ -365,6 +367,7 @@ export function CoreManagementPage() {
         coreName: editForm.coreName.trim(),
         corePath: editForm.corePath.trim(),
         isDefault: editingCore?.isDefault || false,
+        ...kernelInputOf(editForm),
       }
       await saveBrowserCore(input)
       await loadData()

@@ -246,6 +246,18 @@ export function BrowserClearCookies(arg1) {
   return window['go']['main']['App']['BrowserClearCookies'](arg1);
 }
 
+export function BrowserCoreBackendOptions() {
+  return window['go']['main']['App']['BrowserCoreBackendOptions']();
+}
+
+export function BrowserCoreCapabilityList() {
+  return window['go']['main']['App']['BrowserCoreCapabilityList']();
+}
+
+export function BrowserCoreCheck(arg1) {
+  return window['go']['main']['App']['BrowserCoreCheck'](arg1);
+}
+
 export function BrowserCoreDelete(arg1) {
   return window['go']['main']['App']['BrowserCoreDelete'](arg1);
 }
@@ -288,6 +300,10 @@ export function BrowserCoreSetDefault(arg1) {
 
 export function BrowserCoreValidate(arg1) {
   return window['go']['main']['App']['BrowserCoreValidate'](arg1);
+}
+
+export function BrowserCoreValidateForBackend(arg1, arg2) {
+  return window['go']['main']['App']['BrowserCoreValidateForBackend'](arg1, arg2);
 }
 
 export function BrowserExportCookies(arg1) {
@@ -382,8 +398,16 @@ export function BrowserInstanceStartByCode(arg1) {
   return window['go']['main']['App']['BrowserInstanceStartByCode'](arg1);
 }
 
+export function BrowserInstanceStartByCodeSilent(arg1) {
+  return window['go']['main']['App']['BrowserInstanceStartByCodeSilent'](arg1);
+}
+
 export function BrowserInstanceStartDirect(arg1) {
   return window['go']['main']['App']['BrowserInstanceStartDirect'](arg1);
+}
+
+export function BrowserInstanceStartSilent(arg1) {
+  return window['go']['main']['App']['BrowserInstanceStartSilent'](arg1);
 }
 
 export function BrowserInstanceStartWithParams(arg1, arg2, arg3, arg4) {
