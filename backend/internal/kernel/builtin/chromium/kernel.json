@@ -1,0 +1,48 @@
+{
+  "id": "chromium",
+  "name": "通用 Chromium",
+  "description": "未改版的 Chromium、Chrome、Edge、Brave 等。能用代理、插件、自动化和 Cookie，但不能修改指纹",
+  "executable": {
+    "windows": [
+      "chrome.exe",
+      "msedge.exe",
+      "brave.exe",
+      "chromium.exe"
+    ],
+    "linux": [
+      "chrome",
+      "chromium",
+      "chromium-browser",
+      "google-chrome",
+      "msedge",
+      "brave",
+      "brave-browser"
+    ],
+    "darwin": [
+      "Google Chrome.app/Contents/MacOS/Google Chrome",
+      "Chromium.app/Contents/MacOS/Chromium",
+      "Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+      "Brave Browser.app/Contents/MacOS/Brave Browser"
+    ]
+  },
+  "version": {
+    "manifest": true,
+    "command": true
+  },
+  "notes": [
+    "这个内核不能修改指纹，网站看到的是本机真实指纹。只适合不需要隔离指纹的实例。"
+  ],
+  "fingerprint": {
+    "mode": "none",
+    "args": [
+      {"name": "--lang", "label": "语言"},
+      {"name": "--accept-lang", "label": "Accept-Language"},
+      {"name": "--window-size", "label": "窗口大小"},
+      {"name": "--webrtc-ip-handling-policy", "label": "WebRTC 策略"},
+      {"name": "--disable-non-proxied-udp", "label": "WebRTC", "action": "rename", "to": "--webrtc-ip-handling-policy=disable_non_proxied_udp"},
+      {"name": "--fingerprint-locale", "label": "语言", "action": "rename", "to": "--lang"},
+      {"name": "--timezone", "label": "时区", "action": "drop", "hint": "可以改系统时区或用自动化脚本设置"},
+      {"name": "--license-through-proxy", "label": "授权验证走代理", "action": "drop"}
+    ]
+  }
+}

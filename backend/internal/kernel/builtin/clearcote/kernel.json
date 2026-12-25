@@ -1,0 +1,105 @@
+{
+  "id": "clearcote",
+  "name": "Clearcote",
+  "description": "开源改版 Chromium（BSD-3），不限并发。解压后的目录名以 clearcote 开头时会自动识别",
+  "homepage": "https://github.com/clearcotelabs/clearcote-browser",
+  "executable": {
+    "windows": [
+      "chrome.exe"
+    ],
+    "linux": [
+      "chrome"
+    ],
+    "darwin": [
+      "Chromium.app/Contents/MacOS/Chromium"
+    ]
+  },
+  "version": {
+    "dirName": "^clearcote-v?(\\d+(?:\\.\\d+)+)",
+    "manifest": true,
+    "command": true
+  },
+  "detect": {
+    "dirName": "^clearcote"
+  },
+  "notes": [
+    "Clearcote 的多数参数和 fingerprint-chromium 同名，少数改过名的会在启动时自动换成它的写法。"
+  ],
+  "fingerprint": {
+    "mode": "rules",
+    "expect": {
+      "deviceMemory": [
+        "--fingerprint-device-memory"
+      ],
+      "colorDepth": [
+        "--fingerprint-color-depth"
+      ],
+      "touchPoints": [
+        "--fingerprint-max-touch-points"
+      ],
+      "webglVendor": [
+        "--fingerprint-gpu-vendor"
+      ],
+      "webglRenderer": [
+        "--fingerprint-gpu-renderer"
+      ]
+    },
+    "args": [
+      {"name": "--fingerprint", "label": "指纹种子", "hint": "Canvas、WebGL、Audio 等噪声和整套机型数据都由它决定"},
+      {"name": "--fingerprint-platform", "label": "平台"},
+      {"name": "--fingerprint-platform-version", "label": "系统版本"},
+      {"name": "--fingerprint-brand", "label": "浏览器品牌"},
+      {"name": "--fingerprint-brand-version", "label": "品牌版本"},
+      {"name": "--fingerprint-hardware-concurrency", "label": "CPU 核心数"},
+      {"name": "--fingerprint-device-memory", "label": "设备内存"},
+      {"name": "--fingerprint-screen-width", "label": "屏幕宽度"},
+      {"name": "--fingerprint-screen-height", "label": "屏幕高度"},
+      {"name": "--fingerprint-avail-width", "label": "可用宽度"},
+      {"name": "--fingerprint-avail-height", "label": "可用高度"},
+      {"name": "--fingerprint-color-depth", "label": "色深"},
+      {"name": "--fingerprint-max-touch-points", "label": "触控点"},
+      {"name": "--fingerprint-device-pixel-ratio", "label": "DPR"},
+      {"name": "--fingerprint-location", "label": "地理位置"},
+      {"name": "--fingerprint-gpu-vendor", "label": "GPU Vendor"},
+      {"name": "--fingerprint-gpu-renderer", "label": "GPU Renderer"},
+      {"name": "--fingerprint-storage-quota", "label": "存储配额"},
+      {"name": "--fingerprint-profile", "label": "机型数据"},
+      {"name": "--fingerprint-tls-profile", "label": "TLS 特征"},
+      {"name": "--timezone", "label": "时区"},
+      {"name": "--lang", "label": "语言"},
+      {"name": "--accept-lang", "label": "Accept-Language"},
+      {"name": "--window-size", "label": "窗口大小"},
+      {"name": "--webrtc-ip", "label": "WebRTC 出口 IP"},
+      {"name": "--webrtc-ip-handling-policy", "label": "WebRTC 策略"},
+      {"name": "--disable-gpu-fingerprint", "label": "GPU 伪装开关"},
+      {"name": "--disable-gpu-string-spoof", "label": "保留真实 GPU 名称"},
+      {"name": "--disable-canvas-noise", "label": "关闭 Canvas 噪声"},
+      {"name": "--disable-fingerprint-noise", "label": "关闭全部噪声"},
+      {"name": "--disable-non-proxied-udp", "label": "WebRTC", "action": "rename", "to": "--webrtc-ip-handling-policy=disable_non_proxied_udp"},
+      {"name": "--fingerprint-touch-points", "label": "触控点", "action": "rename", "to": "--fingerprint-max-touch-points"},
+      {"name": "--fingerprint-device-scale-factor", "label": "DPR", "action": "rename", "to": "--fingerprint-device-pixel-ratio"},
+      {"name": "--fingerprint-webgl-vendor", "label": "WebGL Vendor", "action": "rename", "to": "--fingerprint-gpu-vendor"},
+      {"name": "--fingerprint-webgl-renderer", "label": "WebGL Renderer", "action": "rename", "to": "--fingerprint-gpu-renderer"},
+      {"name": "--fingerprint-timezone", "label": "时区", "action": "rename", "to": "--timezone"},
+      {"name": "--fingerprint-webrtc-ip", "label": "WebRTC 出口 IP", "action": "rename", "to": "--webrtc-ip"},
+      {"name": "--fingerprint-locale", "label": "语言", "action": "rename", "to": "--lang"},
+      {"name": "--disable-spoofing", "label": "排除伪装", "action": "drop", "hint": "GPU 请用 --disable-gpu-fingerprint，噪声请用 --disable-fingerprint-noise"},
+      {"name": "--fingerprint-noise", "label": "噪声总开关", "action": "drop", "hint": "噪声由 --fingerprint 种子决定，要关闭请用 --disable-fingerprint-noise"},
+      {"name": "--fingerprinting-canvas-image-data-noise", "label": "Canvas ImageData", "action": "drop", "hint": "噪声由 --fingerprint 种子决定，要关闭请用 --disable-fingerprint-noise"},
+      {"name": "--fingerprinting-client-rects-noise", "label": "ClientRects", "action": "drop", "hint": "噪声由 --fingerprint 种子决定，要关闭请用 --disable-fingerprint-noise"},
+      {"name": "--fingerprinting-canvas-measuretext-noise", "label": "Canvas MeasureText", "action": "drop", "hint": "噪声由 --fingerprint 种子决定，要关闭请用 --disable-fingerprint-noise"},
+      {"name": "--fingerprint-canvas-noise", "label": "Canvas ImageData", "action": "drop", "hint": "噪声由 --fingerprint 种子决定，要关闭请用 --disable-fingerprint-noise"},
+      {"name": "--fingerprint-client-rects-noise", "label": "ClientRects", "action": "drop", "hint": "噪声由 --fingerprint 种子决定，要关闭请用 --disable-fingerprint-noise"},
+      {"name": "--fingerprint-audio-noise", "label": "Audio", "action": "drop", "hint": "噪声由 --fingerprint 种子决定，要关闭请用 --disable-fingerprint-noise"},
+      {"name": "--fingerprint-do-not-track", "label": "Do Not Track", "action": "drop"},
+      {"name": "--fingerprint-media-devices", "label": "媒体设备", "action": "drop"},
+      {"name": "--fingerprint-font-list", "label": "字体", "action": "drop"},
+      {"name": "--fingerprint-fonts", "label": "字体", "action": "drop"},
+      {"name": "--fingerprint-taskbar-height", "label": "任务栏高度", "action": "drop"},
+      {"name": "--fingerprint-windows-font-metrics", "label": "Windows 字体度量", "action": "drop"},
+      {"name": "--fingerprint-allow-3p-cookies", "label": "第三方 Cookie", "action": "drop"},
+      {"name": "--fingerprint-sapi-voices", "label": "语音合成列表", "action": "drop"},
+      {"name": "--license-through-proxy", "label": "授权验证走代理", "action": "drop"}
+    ]
+  }
+}

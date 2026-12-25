@@ -1,0 +1,9 @@
+{
+  "id": "fingerprint_chromium",
+  "name": "fingerprint-chromium",
+  "description": "默认内核。目录下要有浏览器程序和 manifest.json，指纹参数按内置的能力表处理",
+  "homepage": "https://github.com/adryfish/fingerprint-chromium",
+  "fingerprint": {
+    "mode": "default"
+  }
+}
