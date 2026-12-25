@@ -9,8 +9,14 @@ func (a *App) BrowserInstanceStart(profileId string) (*BrowserProfile, error) {
 }
 
 // BrowserInstanceStartSilent 后台静默启动实例：窗口从创建起即最小化、不抢焦点。
+// 内核不支持静默启动时回退到普通启动；调用方显式要求 background 的路径不经过这里，仍会报错。
 func (a *App) BrowserInstanceStartSilent(profileId string) (*BrowserProfile, error) {
-	return a.browserInstanceStartSilentInternal(profileId, nil, nil, false, false, "", "")
+	return startSilentOrVisible(profileId,
+		func() (*BrowserProfile, error) {
+			return a.browserInstanceStartSilentInternal(profileId, nil, nil, false, false, "", "")
+		},
+		func() (*BrowserProfile, error) { return a.BrowserInstanceStart(profileId) },
+	)
 }
 
 func shouldPreferVisibleWindowForStartWithParams(startURLs []string) bool {
