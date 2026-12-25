@@ -75,6 +75,9 @@ func (a *App) BrowserProfileFingerprintCapabilityTable(profileId string, coreId 
 	if err != nil {
 		return BrowserFingerprintCapabilityTable{Warnings: []string{err.Error()}}
 	}
+	if a.kernelCapabilityTable(&table, profileId, coreId) {
+		return table
+	}
 
 	chromeVersion, found := a.fingerprintReportChromeVersion(profileId, coreId)
 	major := parseChromeMajor(chromeVersion)

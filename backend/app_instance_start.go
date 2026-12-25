@@ -128,5 +128,5 @@ func (a *App) startBrowserInstanceWithInput(input browserStartInput) (*BrowserPr
 	}
 	defer plan.releaseBridgeIfNeeded(a)
 
-	return a.startBrowserProfileWithPlan(input, plan)
+	return a.startWithKernel(input, plan)
 }

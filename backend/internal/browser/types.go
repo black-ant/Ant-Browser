@@ -98,10 +98,12 @@ type Settings struct {
 
 // CoreInput 内核配置输入
 type CoreInput struct {
-	CoreId    string `json:"coreId"`
-	CoreName  string `json:"coreName"`
-	CorePath  string `json:"corePath"`
-	IsDefault bool   `json:"isDefault"`
+	CoreId      string   `json:"coreId"`
+	CoreName    string   `json:"coreName"`
+	CorePath    string   `json:"corePath"`
+	IsDefault   bool     `json:"isDefault"`
+	CoreBackend string   `json:"coreBackend"`
+	CoreEnv     []string `json:"coreEnv"`
 }
 
 // CoreValidateResult 内核路径验证结果
@@ -173,6 +175,8 @@ type Manager struct {
 	EventEmitter                           RuntimeEventEmitter
 	ProfileRuntimeDetector                 ProfileRuntimeDetector
 	CoreDownloadHTTPClientFactory          CoreDownloadHTTPClientFactory
+	// OnCoreSaved 在内核保存成功后调用，用来检测新内核的能力。
+	OnCoreSaved func(core Core)
 
 	// DAO 层（注入后使用 SQLite 存储，未注入时降级到 config.yaml）
 	ProfileDAO                      ProfileDAO

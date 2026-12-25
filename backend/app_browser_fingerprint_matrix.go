@@ -132,6 +132,9 @@ func (a *App) buildBrowserFingerprintCapabilityReport(profileId string, coreId s
 	if a != nil && a.browserMgr != nil {
 		core, coreFound = a.resolveBrowserCoreForFingerprintReport(coreId)
 	}
+	if report, handled := a.kernelFingerprintReport(profileId, core, coreFound, fingerprintArgs); handled {
+		return report
+	}
 
 	chromeVersion := ""
 	if coreFound {

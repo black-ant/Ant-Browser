@@ -9,6 +9,9 @@ import (
 
 // GetChromeVersion 从 manifest.json 读取 Chrome 版本号
 func (m *Manager) GetChromeVersion(corePath string) string {
+	if version, handled := m.coreVersionByKernel(corePath); handled {
+		return version
+	}
 	corePath = strings.TrimSpace(corePath)
 	if corePath == "" {
 		return ""

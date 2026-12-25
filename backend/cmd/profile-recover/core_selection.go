@@ -6,7 +6,6 @@ import (
 	"ant-chrome/backend/internal/config"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -84,7 +83,7 @@ func buildSelectedCore(appRoot, coreID, coreName, corePath, source string) selec
 		CoreID:     strings.TrimSpace(coreID),
 		CoreName:   strings.TrimSpace(coreName),
 		CorePath:   strings.TrimSpace(corePath),
-		BinaryPath: filepath.Join(coreAbsPath, "chrome.exe"),
+		BinaryPath: browser.CoreBinaryPath(coreAbsPath),
 		Source:     source,
 	}
 }
