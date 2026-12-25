@@ -589,6 +589,17 @@ function New-WindowsStaging {
     }
     Write-Host '[Diagnostics] copied read-only watcher scripts to data\diagnostics'
 
+    # 将随安装包分发的 API skill 复制到 staging，installer.nsi 会把 staging\skills 打进安装目录。
+    # 仅复制 ant-browser-api：与卸载段清理的 $INSTDIR\skills\ant-browser-api 保持一致，避免其它 skill 残留。
+    $apiSkillSource = Join-Path $repoRoot (Join-Path 'skills' 'ant-browser-api')
+    if (-not (Test-Path -LiteralPath (Join-Path $apiSkillSource 'SKILL.md') -PathType Leaf)) {
+        throw "缺少随安装包分发的 API skill: skills\ant-browser-api\SKILL.md"
+    }
+    $stagingApiSkillDir = Join-Path $stagingDir (Join-Path 'skills' 'ant-browser-api')
+    New-Item -ItemType Directory -Path $stagingApiSkillDir -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $apiSkillSource 'SKILL.md') -Destination (Join-Path $stagingApiSkillDir 'SKILL.md') -Force
+    Write-Host '✓ 复制 skills\ant-browser-api\SKILL.md 到安装目录'
+
     New-Item -ItemType Directory -Path (Join-Path $stagingDir "data") -Force | Out-Null
     Write-Host "✓ 创建空 data 目录（不打包 app.db，首次启动自动初始化）"
     Assert-WindowsStagingPrivacy -StagingDir $stagingDir
