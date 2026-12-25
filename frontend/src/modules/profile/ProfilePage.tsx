@@ -15,7 +15,8 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Badge, Button, Card, ConfirmModal, FormItem, Input, Modal, Progress, Select, toast } from '../../shared/components'
-import { EventsOn, Quit } from '../../wailsjs/runtime/runtime'
+import { EventsOn } from '../../wailsjs/runtime/runtime'
+import { ForceQuit } from '../../wailsjs/go/main/App'
 import { useLayoutStore } from '../../store/layoutStore'
 import {
   applyAppUpdate,
@@ -247,7 +248,7 @@ export function ProfilePage() {
         return
       }
       toast.success('即将退出并静默安装')
-      window.setTimeout(() => Quit(), 800)
+      window.setTimeout(() => ForceQuit(), 800)
     } catch (error: any) {
       toast.error(resolveUpdateError(error, '准备安装失败'))
       // 安装包可能已被清理，重新读取一次状态，避免留下点了就报错的入口。
@@ -704,7 +705,7 @@ export function ProfilePage() {
           if (pendingUpdate) {
             // pending 场景已由 handlePendingInstall 启动 waiter，这里只负责退出
             toast.success('即将退出并静默安装')
-            window.setTimeout(() => Quit(), 800)
+            window.setTimeout(() => ForceQuit(), 800)
             return
           }
           void handleApplyUpdate()

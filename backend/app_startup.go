@@ -195,6 +195,7 @@ func (a *App) startupInitManagers(cfg *config.Config, db *database.DB) error {
 	a.browserMgr.ProxyDAO = browser.NewSQLiteProxyDAO(conn)
 	a.browserMgr.ProxyVirtualGroupDAO = browser.NewSQLiteProxyVirtualGroupDAO(conn)
 	a.browserMgr.ProxyVirtualGroupMemberStateDAO = browser.NewSQLiteProxyVirtualGroupMemberStateDAO(conn)
+	a.browserMgr.InstanceProxyChangeLogDAO = browser.NewSQLiteInstanceProxyChangeLogDAO(conn)
 	a.browserMgr.CoreDAO = browser.NewSQLiteCoreDAO(conn)
 	a.browserMgr.BookmarkDAO = browser.NewSQLiteBookmarkDAO(conn)
 	a.browserMgr.GroupDAO = browser.NewSQLiteGroupDAO(conn)

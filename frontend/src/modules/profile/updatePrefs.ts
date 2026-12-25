@@ -1,5 +1,6 @@
 // 更新检查的本地偏好：更新通道、上次使用的检查/下载代理。
 // 红点只由实际检查结果决定，这里不缓存“上次检查到的新版本”。
+import { toast } from '../../shared/components/Toast'
 
 const PROXY_SELECTION_KEY = 'ant.update.proxySelection'
 const CHANNEL_KEY = 'ant.update.channel'
@@ -66,4 +67,39 @@ export function loadUpdateProxySelection(): UpdateProxySelection | null {
 
 export function saveUpdateProxySelection(selection: UpdateProxySelection): void {
   writeJSON(PROXY_SELECTION_KEY, selection)
+}
+
+// 同一次运行内，同一新版本只弹一次右上角公告，避免启动主动检查与定时检查重复提示。
+const announcedUpdateVersions = new Set<string>()
+
+export interface UpdateAvailableNotice {
+  latestVersion?: string
+  updateAvailable?: boolean
+  ok?: boolean
+}
+
+export function announceAppUpdateOnce(info: UpdateAvailableNotice | null | undefined): void {
+  if (!info || info.updateAvailable === false || info.ok === false) return
+  const version = normalizeUpdateVersion(info.latestVersion || '')
+  const dedupeKey = `app:update:available:${version || 'latest'}`
+  if (announcedUpdateVersions.has(dedupeKey)) return
+  announcedUpdateVersions.add(dedupeKey)
+
+  toast.info(
+    version
+      ? `发现新版本 v${version}，可前往「个人中心」下载并安装。`
+      : '发现新版本，可前往「个人中心」下载并安装。',
+    10_000,
+    {
+      title: '发现新版本',
+      source: 'system',
+      dedupeKey,
+      persistent: false,
+      action: {
+        type: 'event',
+        label: '查看更新',
+        eventName: 'app:open-update-check',
+      },
+    },
+  )
 }

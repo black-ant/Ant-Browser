@@ -514,6 +514,10 @@ export function BrowserProfileUpdate(arg1, arg2) {
   return window['go']['main']['App']['BrowserProfileUpdate'](arg1, arg2);
 }
 
+export function BrowserInstanceProxyChangeLogs(arg1) {
+  return window['go']['main']['App']['BrowserInstanceProxyChangeLogs'](arg1);
+}
+
 export function BrowserProxyAlignRecords(arg1) {
   return window['go']['main']['App']['BrowserProxyAlignRecords'](arg1);
 }
@@ -672,6 +676,10 @@ export function CheckForUpdates() {
 
 export function ClearAppLogs() {
   return window['go']['main']['App']['ClearAppLogs']();
+}
+
+export function ClearBrowserInstanceProxyChangeLogs() {
+  return window['go']['main']['App']['ClearBrowserInstanceProxyChangeLogs']();
 }
 
 export function ClearDownloadedAppUpdate() {

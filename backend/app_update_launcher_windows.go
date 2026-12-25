@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -20,7 +21,32 @@ const (
 	// PowerShell 冷启动、杀软扫描脚本文件时首条日志可能延迟数秒写出，
 	// 3 秒太激进，会把已经启动的等待脚本误判成没启动。
 	updateWaiterReadyTimeout = 10 * time.Second
+	// 提权启动要等 UAC 授权与 PowerShell 冷启动，日志就绪超时放宽。
+	updateWaiterElevatedReadyTimeout = 30 * time.Second
+
+	errorCancelled = syscall.Errno(1223)
 )
+
+// shellExecuteInfo 对应 Win32 SHELLEXECUTEINFOW，用于以 runas 动词请求 UAC 提权。
+type shellExecuteInfo struct {
+	CbSize       uint32
+	fMask        uint32
+	Hwnd         windows.Handle
+	LpVerb       *uint16
+	LpFile       *uint16
+	LpParameters *uint16
+	LpDirectory  *uint16
+	ShowCmd      int32
+	HInstApp     windows.Handle
+	LpIDList     uintptr
+	LpClass      *uint16
+	HKeyClass    windows.Handle
+	DwHotKey     uint32
+	HIcon        windows.Handle
+	HProcess     windows.Handle
+}
+
+var procShellExecuteExW = windows.NewLazySystemDLL("shell32.dll").NewProc("ShellExecuteExW")
 
 func (a *App) launchUpdateWaiter(pending UpdatePendingInfo) error {
 	dir := a.updateDataPath("updates")
@@ -122,8 +148,7 @@ exit 0
 	if exeErr != nil {
 		relaunchPath = ""
 	}
-	cmd := exec.Command(
-		"powershell.exe",
+	psArgs := []string{
 		"-NoProfile",
 		"-WindowStyle", "Hidden",
 		"-ExecutionPolicy", "Bypass",
@@ -131,7 +156,24 @@ exit 0
 		strconv.Itoa(pending.PID),
 		pending.InstallerPath,
 		relaunchPath,
-	)
+	}
+
+	// 安装目录需要管理员权限（机器级旧安装 / 受保护目录），而当前应用不是管理员身份时，
+	// 以 UAC 提权启动等待脚本。这样安装器也继承管理员令牌，能关闭以管理员权限运行的旧进程、
+	// 写入 Program Files，且不会因权限不足在静默安装时弹 MessageBox 阻塞。
+	if needsElevatedUpdateWaiter(relaunchPath) {
+		if err := startElevatedUpdateWaiter(psArgs); err != nil {
+			_ = os.Remove(scriptPath)
+			return err
+		}
+		if err := waitUpdateWaiterLog(logPath, updateWaiterElevatedReadyTimeout); err != nil {
+			_ = os.Remove(scriptPath)
+			return err
+		}
+		return nil
+	}
+
+	cmd := exec.Command("powershell.exe", psArgs...)
 	// 不能用 DETACHED_PROCESS：该标志下 powershell.exe 会立即退出，等待脚本根本不执行。
 	// CREATE_NO_WINDOW 保证无窗口，CREATE_NEW_PROCESS_GROUP 让脚本在应用退出后继续存活。
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow | syscall.CREATE_NEW_PROCESS_GROUP}
@@ -145,6 +187,131 @@ exit 0
 		return err
 	}
 	return nil
+}
+
+// isCurrentProcessElevated 判断当前进程是否已拿到管理员令牌。
+func isCurrentProcessElevated() bool {
+	return windows.GetCurrentProcessToken().IsElevated()
+}
+
+// needsElevatedUpdateWaiter 判断更新等待脚本是否需要 UAC 提权。
+// 用户级安装（如 %LOCALAPPDATA%\Programs）不需要管理员，避免每次更新都弹 UAC；
+// 机器级安装（HKLM 卸载记录指向安装目录）或安装目录不可写时必须提权。
+func needsElevatedUpdateWaiter(relaunchPath string) bool {
+	if isCurrentProcessElevated() || strings.TrimSpace(relaunchPath) == "" {
+		return false
+	}
+	installDir := filepath.Dir(relaunchPath)
+	if machineInstallLocationMatches(installDir) {
+		return true
+	}
+	probe := filepath.Join(installDir, ".ant-browser-update-probe")
+	file, err := os.OpenFile(probe, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return true
+	}
+	_ = file.Close()
+	_ = os.Remove(probe)
+	return false
+}
+
+// machineInstallLocationMatches 读取 HKLM 卸载键，判断安装目录是否为机器级旧安装。
+func machineInstallLocationMatches(installDir string) bool {
+	const uninstallKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\AntBrowser`
+	subKey, err := windows.UTF16PtrFromString(uninstallKey)
+	if err != nil {
+		return false
+	}
+	var key windows.Handle
+	if err := windows.RegOpenKeyEx(windows.HKEY_LOCAL_MACHINE, subKey, 0, windows.KEY_READ, &key); err != nil {
+		return false
+	}
+	defer windows.RegCloseKey(key)
+
+	name, err := windows.UTF16PtrFromString("InstallLocation")
+	if err != nil {
+		return false
+	}
+	var buffer [1024]uint16
+	size := uint32(len(buffer)) * 2
+	var valueType uint32
+	if err := windows.RegQueryValueEx(key, name, nil, &valueType, (*byte)(unsafe.Pointer(&buffer[0])), &size); err != nil {
+		return false
+	}
+	location := strings.TrimRight(strings.TrimSpace(windows.UTF16ToString(buffer[:])), `\`)
+	target := strings.TrimRight(strings.TrimSpace(installDir), `\`)
+	return location != "" && strings.EqualFold(location, target)
+}
+
+// startElevatedUpdateWaiter 以 runas 动词请求 UAC 提权启动等待脚本。
+// ShellExecuteEx 会等待 UAC 授权完成：用户点“是”后返回并已拉起提权进程；
+// 用户取消或权限不足时返回明确错误，调用方据此取消退出安装。
+func startElevatedUpdateWaiter(psArgs []string) error {
+	verb, err := windows.UTF16PtrFromString("runas")
+	if err != nil {
+		return err
+	}
+	file, err := windows.UTF16PtrFromString("powershell.exe")
+	if err != nil {
+		return err
+	}
+	params, err := windows.UTF16PtrFromString(joinWindowsCommandLine(psArgs))
+	if err != nil {
+		return err
+	}
+	info := &shellExecuteInfo{
+		CbSize:       uint32(unsafe.Sizeof(shellExecuteInfo{})),
+		LpVerb:       verb,
+		LpFile:       file,
+		LpParameters: params,
+		ShowCmd:      windows.SW_HIDE,
+	}
+	result, _, callErr := procShellExecuteExW.Call(uintptr(unsafe.Pointer(info)))
+	if result == 0 {
+		if callErr == errorCancelled {
+			return fmt.Errorf("自动更新需要管理员权限以关闭旧进程并完成安装，已取消 UAC 授权；请重试或手动以管理员身份运行安装包")
+		}
+		return fmt.Errorf("请求管理员权限启动安装等待脚本失败: %w", callErr)
+	}
+	return nil
+}
+
+// joinWindowsCommandLine 按 Windows 命令行转义规则拼接参数，避免带空格路径被截断。
+func joinWindowsCommandLine(args []string) string {
+	quoted := make([]string, 0, len(args))
+	for _, arg := range args {
+		quoted = append(quoted, quoteWindowsArg(arg))
+	}
+	return strings.Join(quoted, " ")
+}
+
+func quoteWindowsArg(value string) string {
+	if value == "" {
+		return `""`
+	}
+	if !strings.ContainsAny(value, " \t\"") {
+		return value
+	}
+	var builder strings.Builder
+	builder.WriteByte('"')
+	backslashes := 0
+	for _, char := range value {
+		switch char {
+		case '\\':
+			backslashes++
+		case '"':
+			builder.WriteString(strings.Repeat(`\`, backslashes*2+1))
+			builder.WriteByte('"')
+			backslashes = 0
+		default:
+			builder.WriteString(strings.Repeat(`\`, backslashes))
+			backslashes = 0
+			builder.WriteRune(char)
+		}
+	}
+	builder.WriteString(strings.Repeat(`\`, backslashes*2))
+	builder.WriteByte('"')
+	return builder.String()
 }
 
 // waitUpdateWaiterReady 等待脚本写出就绪日志。超时不等于启动失败：PowerShell
@@ -161,6 +328,21 @@ func waitUpdateWaiterReady(logPath string, cmd *exec.Cmd, timeout time.Duration)
 				return nil
 			}
 			return fmt.Errorf("安装等待脚本未能启动，已取消退出安装；请重试或手动运行安装包")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// waitUpdateWaiterLog 仅轮询就绪日志。提权启动的脚本没有关联的 exec.Cmd，
+// 而 ShellExecuteEx 成功即表示 UAC 已通过、进程已创建，因此按日志放行即可。
+func waitUpdateWaiterLog(logPath string, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		if data, err := os.ReadFile(logPath); err == nil && strings.Contains(string(data), "waiter started") {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("安装等待脚本未能启动，已取消退出安装；请重试或手动以管理员身份运行安装包")
 		}
 		time.Sleep(100 * time.Millisecond)
 	}

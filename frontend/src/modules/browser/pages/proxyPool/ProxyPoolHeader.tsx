@@ -9,6 +9,7 @@ interface ProxyPoolHeaderProps {
   onCleanupMissing: () => void
   onOpenImport: () => void
   onOpenVirtualGroups: () => void
+  onOpenChangeLog: () => void
   onOpenCoreDownload: () => void
   onOpenSettings: () => void
   onOpenSourceManager: () => void
@@ -29,6 +30,7 @@ export function ProxyPoolHeader({
   onCleanupMissing,
   onOpenImport,
   onOpenVirtualGroups,
+  onOpenChangeLog,
   onOpenCoreDownload,
   onOpenSettings,
   onOpenSourceManager,
@@ -93,6 +95,7 @@ export function ProxyPoolHeader({
           </Button>
           <span className="h-5 w-px bg-[var(--color-border-muted)]" aria-hidden="true" />
           <Button size='sm' variant='secondary' onClick={onOpenVirtualGroups}>虚拟节点</Button>
+          <Button size='sm' variant='secondary' onClick={onOpenChangeLog}>变更记录</Button>
           <Button
             size="sm"
             variant="secondary"
@@ -100,7 +103,7 @@ export function ProxyPoolHeader({
             loading={cleaningMissing}
             disabled={missingCount === 0}
           >
-            清理异常{missingCount > 0 ? ` (${missingCount})` : ''}
+            清理失效{missingCount > 0 ? ` (${missingCount})` : ''}
           </Button>
           <Button size="sm" onClick={onOpenImport}>导入代理</Button>
           <span className="h-5 w-px bg-[var(--color-border-muted)]" aria-hidden="true" />

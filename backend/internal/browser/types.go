@@ -179,6 +179,7 @@ type Manager struct {
 	ProxyDAO                        ProxyDAO
 	ProxyVirtualGroupDAO            ProxyVirtualGroupDAO
 	ProxyVirtualGroupMemberStateDAO ProxyVirtualGroupMemberStateDAO
+	InstanceProxyChangeLogDAO       InstanceProxyChangeLogDAO
 	CoreDAO                         CoreDAO
 	BookmarkDAO                     BookmarkDAO
 	GroupDAO                        GroupDAO

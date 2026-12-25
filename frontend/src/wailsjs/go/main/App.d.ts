@@ -266,6 +266,8 @@ export function BrowserProfileTrashList():Promise<Array<browser.Profile>>;
 
 export function BrowserProfileUpdate(arg1:string,arg2:browser.ProfileInput):Promise<browser.Profile>;
 
+export function BrowserInstanceProxyChangeLogs(arg1:number):Promise<Array<browser.InstanceProxyChangeLog>>;
+
 export function BrowserProxyAlignRecords(arg1:string):Promise<Array<config.SourceAlignRecord>>;
 
 export function BrowserProxyBatchCheckIPHealth(arg1:Array<string>,arg2:number):Promise<Array<backend.ProxyIPHealthResult>>;
@@ -345,6 +347,8 @@ export function CheckAppUpdateWithProxySelection(arg1:string,arg2:string):Promis
 export function CheckForUpdates():Promise<Record<string, any>>;
 
 export function ClearAppLogs():Promise<void>;
+
+export function ClearBrowserInstanceProxyChangeLogs():Promise<void>;
 
 export function ClearDownloadedAppUpdate():Promise<void>;
 

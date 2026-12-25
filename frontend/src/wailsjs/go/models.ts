@@ -1949,6 +1949,40 @@ export namespace backup {
 
 export namespace browser {
 	
+	export class InstanceProxyChangeLog {
+	    id: number;
+	    at: string;
+	    profileId: string;
+	    profileName: string;
+	    groupId: string;
+	    groupName: string;
+	    fromProxyId: string;
+	    toProxyId: string;
+	    kind: string;
+	    trigger: string;
+	    status: string;
+	    detail: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new InstanceProxyChangeLog(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.at = source["at"];
+	        this.profileId = source["profileId"];
+	        this.profileName = source["profileName"];
+	        this.groupId = source["groupId"];
+	        this.groupName = source["groupName"];
+	        this.fromProxyId = source["fromProxyId"];
+	        this.toProxyId = source["toProxyId"];
+	        this.kind = source["kind"];
+	        this.trigger = source["trigger"];
+	        this.status = source["status"];
+	        this.detail = source["detail"];
+	    }
+	}
 	export class CoreExtendedInfo {
 	    coreId: string;
 	    chromeVersion: string;

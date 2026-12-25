@@ -33,6 +33,7 @@ import { GetAppConfig } from "../../wailsjs/go/main/App";
 import { EventsOn } from "../../wailsjs/runtime/runtime";
 import { checkAppUpdateWithSavedProxy } from "../../modules/profile/api";
 import { UpdateCheckModal } from "../../modules/profile/UpdateCheckModal";
+import { announceAppUpdateOnce } from "../../modules/profile/updatePrefs";
 
 // 导入应用logo
 import logoImage from "../../resources/images/logo.png";
@@ -92,6 +93,7 @@ export function Sidebar() {
       .then((info) => {
         if (!active || !info.ok) return;
         setAppUpdateAvailable(info.updateAvailable);
+        if (info.updateAvailable) announceAppUpdateOnce(info);
       })
       .catch(() => {});
     return () => {
@@ -102,9 +104,17 @@ export function Sidebar() {
   useEffect(() => {
     const off = EventsOn('app:update:available', (payload) => {
       if (payload?.updateAvailable !== false) setAppUpdateAvailable(true);
+      announceAppUpdateOnce(payload);
     });
     return () => off();
   }, [setAppUpdateAvailable]);
+
+  // 右上角公告的「查看更新」按钮触发此事件，打开检测更新弹窗（不跳转「关于我」页）。
+  useEffect(() => {
+    const onOpenUpdateCheck = () => setUpdateModalOpen(true);
+    window.addEventListener('app:open-update-check', onOpenUpdateCheck);
+    return () => window.removeEventListener('app:open-update-check', onOpenUpdateCheck);
+  }, []);
 
   const isItemActive = (path: string) =>
     location.pathname === path ||

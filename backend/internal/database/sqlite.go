@@ -405,6 +405,26 @@ var migrations = []migration{
 			`ALTER TABLE browser_profiles ADD COLUMN proxy_bind_error TEXT NOT NULL DEFAULT ''`,
 		},
 	},
+	{
+		version: 35,
+		desc:    "实例代理变更记录（故障切换/绑定自愈）",
+		stmts: []string{
+			`CREATE TABLE IF NOT EXISTS browser_instance_proxy_change_log (
+				id            INTEGER PRIMARY KEY AUTOINCREMENT,
+				at            TEXT NOT NULL DEFAULT '',
+				profile_id    TEXT NOT NULL DEFAULT '',
+				profile_name  TEXT NOT NULL DEFAULT '',
+				group_id      TEXT NOT NULL DEFAULT '',
+				group_name    TEXT NOT NULL DEFAULT '',
+				from_proxy_id TEXT NOT NULL DEFAULT '',
+				to_proxy_id   TEXT NOT NULL DEFAULT '',
+				kind          TEXT NOT NULL DEFAULT '',
+				trigger       TEXT NOT NULL DEFAULT '',
+				status        TEXT NOT NULL DEFAULT '',
+				detail        TEXT NOT NULL DEFAULT ''
+			)`,
+		},
+	},
 	// ── 新版本在此追加，格式：
 	// {
 	//     version: 4,

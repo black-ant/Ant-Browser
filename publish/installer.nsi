@@ -27,35 +27,58 @@ Unicode True
 !include "FileFunc.nsh"
 
 !macro WriteCloseProcessScript HANDLE
-  FileWrite ${HANDLE} "param([string]$$InstallDir, [string]$$ExcludePath)$\r$\n"
+  FileWrite ${HANDLE} "param([string]$$InstallDir, [string]$$ExcludePath, [string]$$ResultFile, [int]$$WaitMs)$\r$\n"
   FileWrite ${HANDLE} "$$ErrorActionPreference = 'SilentlyContinue'$\r$\n"
+  FileWrite ${HANDLE} "function Write-Result([string]$$Text) {$\r$\n"
+  FileWrite ${HANDLE} "  if (-not [string]::IsNullOrWhiteSpace($$ResultFile)) { [System.IO.File]::WriteAllText($$ResultFile, $$Text, [System.Text.Encoding]::ASCII) }$\r$\n"
+  FileWrite ${HANDLE} "}$\r$\n"
   FileWrite ${HANDLE} "if ([string]::IsNullOrWhiteSpace($$InstallDir) -or -not (Test-Path -LiteralPath $$InstallDir)) { exit 0 }$\r$\n"
   FileWrite ${HANDLE} "$$root = [System.IO.Path]::GetFullPath($$InstallDir).TrimEnd('\') + '\'$\r$\n"
-  FileWrite ${HANDLE} "$$exclude = ''$\r$\n"
-  FileWrite ${HANDLE} "if (-not [string]::IsNullOrWhiteSpace($$ExcludePath)) { $$exclude = [System.IO.Path]::GetFullPath($$ExcludePath) }$\r$\n"
+  FileWrite ${HANDLE} "$$excludes = @()$\r$\n"
+  FileWrite ${HANDLE} "if (-not [string]::IsNullOrWhiteSpace($$ExcludePath)) {$\r$\n"
+  FileWrite ${HANDLE} "  $$excludes = @($$ExcludePath -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($$_) } | ForEach-Object { [System.IO.Path]::GetFullPath($$_) })$\r$\n"
+  FileWrite ${HANDLE} "}$\r$\n"
+  FileWrite ${HANDLE} "function Test-Excluded([string]$$Path) {$\r$\n"
+  FileWrite ${HANDLE} "  foreach ($$ex in $$excludes) { if ($$Path.Equals($$ex, [System.StringComparison]::OrdinalIgnoreCase)) { return $$true } }$\r$\n"
+  FileWrite ${HANDLE} "  return $$false$\r$\n"
+  FileWrite ${HANDLE} "}$\r$\n"
   FileWrite ${HANDLE} "$$coreNames = @('xray.exe', 'sing-box.exe', 'mihomo.exe', 'clash.exe')$\r$\n"
   FileWrite ${HANDLE} "function Get-AntBrowserProcesses {$\r$\n"
   FileWrite ${HANDLE} "  @(Get-CimInstance Win32_Process | Where-Object {$\r$\n"
-  FileWrite ${HANDLE} "    $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$root, [System.StringComparison]::OrdinalIgnoreCase) -and ($$exclude -eq '' -or -not $$_.ExecutablePath.Equals($$exclude, [System.StringComparison]::OrdinalIgnoreCase))$\r$\n"
+  FileWrite ${HANDLE} "    $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$root, [System.StringComparison]::OrdinalIgnoreCase) -and -not (Test-Excluded $$_.ExecutablePath)$\r$\n"
   FileWrite ${HANDLE} "  })$\r$\n"
   FileWrite ${HANDLE} "}$\r$\n"
   FileWrite ${HANDLE} "$$procs = @(Get-AntBrowserProcesses)$\r$\n"
   FileWrite ${HANDLE} "if (-not $$procs -or $$procs.Count -eq 0) { exit 0 }$\r$\n"
   FileWrite ${HANDLE} "$$coreProcs = @($$procs | Where-Object { $$coreNames -contains $$_.Name.ToLowerInvariant() })$\r$\n"
-  FileWrite ${HANDLE} "$$killed = @()$\r$\n"
-  FileWrite ${HANDLE} "foreach ($$proc in $$coreProcs) {$\r$\n"
-  FileWrite ${HANDLE} "  Stop-Process -Id $$proc.ProcessId -Force -ErrorAction SilentlyContinue$\r$\n"
-  FileWrite ${HANDLE} "  if ($$?) { $$killed += ($$proc.Name + '#' + $$proc.ProcessId) }$\r$\n"
+  FileWrite ${HANDLE} "foreach ($$proc in $$coreProcs) { Stop-Process -Id $$proc.ProcessId -Force -ErrorAction SilentlyContinue }$\r$\n"
+  FileWrite ${HANDLE} "if ($$WaitMs -lt 0) { $$WaitMs = 0 }$\r$\n"
+  FileWrite ${HANDLE} "$$waited = 0$\r$\n"
+  FileWrite ${HANDLE} "while ($$true) {$\r$\n"
+  FileWrite ${HANDLE} "  $$left = @(Get-AntBrowserProcesses)$\r$\n"
+  FileWrite ${HANDLE} "  if (-not $$left -or $$left.Count -eq 0) { exit 0 }$\r$\n"
+  FileWrite ${HANDLE} "  if ($$waited -ge $$WaitMs) { break }$\r$\n"
+  FileWrite ${HANDLE} "  Start-Sleep -Milliseconds 400$\r$\n"
+  FileWrite ${HANDLE} "  $$waited += 400$\r$\n"
   FileWrite ${HANDLE} "}$\r$\n"
-  FileWrite ${HANDLE} "if ($$killed.Count -gt 0) {$\r$\n"
-  FileWrite ${HANDLE} "  Write-Host ('killed leftover cores: ' + ($$killed -join ', '))$\r$\n"
-  FileWrite ${HANDLE} "  Start-Sleep -Milliseconds 600$\r$\n"
+  FileWrite ${HANDLE} "$$lines = @()$\r$\n"
+  FileWrite ${HANDLE} "foreach ($$proc in $$left) {$\r$\n"
+  FileWrite ${HANDLE} "  $$lines += ($$proc.Name + ' (PID ' + $$proc.ProcessId + ')')$\r$\n"
   FileWrite ${HANDLE} "}$\r$\n"
-  FileWrite ${HANDLE} "$$left = @(Get-AntBrowserProcesses)$\r$\n"
-  FileWrite ${HANDLE} "if (-not $$left -or $$left.Count -eq 0) { exit 0 }$\r$\n"
-  FileWrite ${HANDLE} "$$names = ($$left | ForEach-Object { $$_.Name + '#' + $$_.ProcessId }) -join ', '$\r$\n"
-  FileWrite ${HANDLE} "Write-Host ('running: ' + $$names)$\r$\n"
+  FileWrite ${HANDLE} "Write-Result ($$lines -join '; ')$\r$\n"
   FileWrite ${HANDLE} "exit 1$\r$\n"
+!macroend
+
+; 读取残留进程检测结果到 $9（$3 为结果文件路径）
+!macro ReadRunningProcesses
+  StrCpy $9 ""
+  IfFileExists "$3" 0 read_done
+  ClearErrors
+  FileOpen $5 "$3" r
+  IfErrors read_done
+  FileRead $5 $9
+  FileClose $5
+read_done:
 !macroend
 
 Function CloseInstalledProcesses
@@ -70,16 +93,30 @@ retry_powershell:
   FileOpen $1 $0 w
   !insertmacro WriteCloseProcessScript $1
   FileClose $1
+  GetTempFileName $3
+  Delete $3
 
   DetailPrint "检查安装目录中的运行进程: $INSTDIR"
-  ExecWait '"${POWERSHELL_EXE}" -NoProfile -ExecutionPolicy Bypass -File "$0" -InstallDir "$INSTDIR" -ExcludePath ""' $2
+  ; $EXEPATH 是安装器自身路径：用户把安装包放在安装目录内运行时，
+  ; 不能把自己误判成“仍在运行的旧进程”。$3 接收残留进程清单。
+  ExecWait '"${POWERSHELL_EXE}" -NoProfile -ExecutionPolicy Bypass -File "$0" -InstallDir "$INSTDIR" -ExcludePath "$EXEPATH" -ResultFile "$3" -WaitMs 4000' $2
   Delete $0
 
   ${If} $2 == 0
+    Delete $3
     Goto done
   ${EndIf}
 
-  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "检测到安装目录中仍有运行进程。$\r$\n$\r$\n目录：$INSTDIR$\r$\n$\r$\n请先从窗口或托盘菜单正常退出应用，再点击“重试”重新检查；点击“取消”将终止本次安装。" IDRETRY retry_powershell IDCANCEL install_abort
+  !insertmacro ReadRunningProcesses
+  Delete $3
+  ${If} "$9" == ""
+    StrCpy $9 "（未能获取进程详情）"
+  ${EndIf}
+  IfSilent silent_install_abort
+  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "检测到安装目录中仍有运行进程：$\r$\n$9$\r$\n$\r$\n目录：$INSTDIR$\r$\n$\r$\n请先从窗口或托盘菜单正常退出上述进程，再点击“重试”重新检查；点击“取消”将终止本次安装。" IDRETRY retry_powershell IDCANCEL install_abort
+
+silent_install_abort:
+  Abort "安装已取消：安装目录中仍有运行进程（$9）。"
 
 install_abort:
   Abort "安装已取消：安装目录中的旧进程仍未退出。"
@@ -103,16 +140,29 @@ retry_powershell:
   FileOpen $1 $0 w
   !insertmacro WriteCloseProcessScript $1
   FileClose $1
+  GetTempFileName $3
+  Delete $3
 
   DetailPrint "检查安装目录中的运行进程: $INSTDIR"
-  ExecWait '"${POWERSHELL_EXE}" -NoProfile -ExecutionPolicy Bypass -File "$0" -InstallDir "$INSTDIR" -ExcludePath "$INSTDIR\Uninstall.exe"' $2
+  ; $EXEPATH 是卸载器自身路径，避免把自己误判成残留进程。
+  ExecWait '"${POWERSHELL_EXE}" -NoProfile -ExecutionPolicy Bypass -File "$0" -InstallDir "$INSTDIR" -ExcludePath "$INSTDIR\Uninstall.exe;$EXEPATH" -ResultFile "$3" -WaitMs 4000' $2
   Delete $0
 
   ${If} $2 == 0
+    Delete $3
     Goto done
   ${EndIf}
 
-  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "检测到安装目录中仍有运行进程。$\r$\n$\r$\n目录：$INSTDIR$\r$\n$\r$\n请先从窗口或托盘菜单正常退出应用，再点击“重试”重新检查；点击“取消”将终止本次卸载。" IDRETRY retry_powershell IDCANCEL uninstall_abort
+  !insertmacro ReadRunningProcesses
+  Delete $3
+  ${If} "$9" == ""
+    StrCpy $9 "（未能获取进程详情）"
+  ${EndIf}
+  IfSilent silent_uninstall_abort
+  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "检测到安装目录中仍有运行进程：$\r$\n$9$\r$\n$\r$\n目录：$INSTDIR$\r$\n$\r$\n请先从窗口或托盘菜单正常退出上述进程，再点击“重试”重新检查；点击“取消”将终止本次卸载。" IDRETRY retry_powershell IDCANCEL uninstall_abort
+
+silent_uninstall_abort:
+  Abort "卸载已取消：安装目录中仍有运行进程（$9）。"
 
 uninstall_abort:
   Abort "卸载已取消：安装目录中的旧进程仍未退出。"
@@ -247,7 +297,10 @@ elevationRequired:
 
   FileOpen $2 "${ELEVATE_FLAG_INSTALL}" w
   FileClose $2
-  ExecShell "runas" "$EXEPATH"
+  ; 保留启动参数（尤其是 /S 静默标志）：自动更新会以 /S 拉起安装包，
+  ; 若提权重启时丢掉参数，提权后的实例就会变成可见安装向导并阻塞等待用户操作。
+  ${GetParameters} $3
+  ExecShell "runas" "$EXEPATH" "$3"
   Quit
 FunctionEnd
 

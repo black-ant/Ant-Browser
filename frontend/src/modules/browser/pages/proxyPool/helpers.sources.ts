@@ -115,7 +115,7 @@ export function normalizeProxyNameKey(name: string): string {
 //     同一条旧行会被两份索引各命中一次，池子里出现重复 proxyId；
 //     后端 ON CONFLICT(proxy_id) DO UPDATE 会静默吞掉一行（预览里有、池里没有）。
 //  2. 命中旧行时沿用其 proxyId。实例绑定的是 proxyId，覆盖配置后实例无需重选。
-//  3. 订阅里消失的旧节点不物理删除（删除会让绑定它们的实例悬空），只标记异常。
+//  3. 订阅里消失的旧节点不物理删除（删除会让绑定它们的实例悬空），只标记已失效。
 
 /** 待导入的候选节点：两条导入入口的预览行取最小公共字段 */
 export interface ProxyImportCandidate {
@@ -272,7 +272,7 @@ export function mergeImportedProxies(params: ProxyImportMergeParams): ProxyImpor
       sourceRefreshIntervalM: isURLImport ? sourceRefreshIntervalM : hit?.sourceRefreshIntervalM,
       sourceLastRefreshAt: isURLImport ? sourceLastRefreshAt || undefined : hit?.sourceLastRefreshAt,
       sourceFetchProxyId: isURLImport ? sourceFetchProxyId : hit?.sourceFetchProxyId,
-      // 旧行的异常标记必须清掉：节点已由本次导入重新提供。
+      // 旧行的失效标记必须清掉：节点已由本次导入重新提供。
       sourceLastRefreshError: '',
       sourceMissing: false,
       sourceMissingSince: '',
@@ -280,7 +280,7 @@ export function mergeImportedProxies(params: ProxyImportMergeParams): ProxyImpor
   })
 
   // 与后端订阅刷新语义一致：名称匹配不上的旧节点不删除，
-  // 保留在池内并标记异常（实例绑定不动），订阅里重新出现时自动恢复。
+  // 保留在池内并标记已失效（实例绑定不动），订阅里重新出现时自动恢复。
   // 保留行同步该源的新配置，避免同一源出现两套开关/间隔/拉取代理。
   const keptMissing = isURLImport
     ? buildKeptMissingSourceProxies(
@@ -323,7 +323,7 @@ export function mergeImportedProxies(params: ProxyImportMergeParams): ProxyImpor
 }
 
 // 与后端订阅刷新语义一致（buildRefreshedProxyPool 第三级规则）：
-// 名称匹配不上的旧节点不删除，保留在池内并标记异常（实例绑定不动），
+// 名称匹配不上的旧节点不删除，保留在池内并标记已失效（实例绑定不动），
 // 订阅里重新出现时自动恢复。代理池导入与 ProxyPicker 导入两条路径共用，
 // overrides 用于把该源新配置（开关/间隔/拉取代理）同步到保留行，
 // 避免"同一源两套配置"让后端聚合出不确定的值。
@@ -346,7 +346,7 @@ export function buildKeptMissingSourceProxies(
 
 
 // ===== 对齐工作台：订阅改名后的人工核对与合并 =====
-// 背景：订阅方改节点名时，自动刷新按名字匹配会失败——旧节点标异常、新节点新增，
+// 背景：订阅方改节点名时，自动刷新按名字匹配会失败——旧节点标已失效、新节点新增，
 // 出现"新旧两代并存"。此工作台把上一轮人工清洗动作产品化：
 // 展示 之前/最新/已对齐，允许人工把旧节点与新节点配对合并（旧 ID 保留，实例绑定不动）。
 
@@ -403,7 +403,7 @@ export function buildSourceAlignment(sourceRows: BrowserProxy[], subNodes: Align
 }
 
 // 应用对齐结果：配对的旧行吸收新节点（名字/配置更新为新版，旧 ID 保留 → 实例绑定不动），
-// 未配对旧行保持异常，订阅中未配对的新节点按正常刷新语义新增。
+// 未配对旧行保持已失效，订阅中未配对的新节点按正常刷新语义新增。
 export function applySourceAlignment(
   proxies: BrowserProxy[],
   source: URLImportSourceMeta,

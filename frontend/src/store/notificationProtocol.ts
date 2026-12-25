@@ -1,11 +1,9 @@
 export type NotificationType = 'info' | 'success' | 'warning' | 'error'
 export type NotificationSource = 'operation' | 'runtime' | 'frontend' | 'system'
 
-export interface NotificationAction {
-  type: 'navigate'
-  label: string
-  path: string
-}
+export type NotificationAction =
+  | { type: 'navigate'; label: string; path: string }
+  | { type: 'event'; label: string; eventName: string }
 
 export interface NotificationInput {
   type: NotificationType
@@ -48,16 +46,22 @@ export const notificationDurations: Record<NotificationType, number> = {
   info: 4_000,
 }
 
+function normalizeInputAction(action?: NotificationAction): NotificationAction | undefined {
+  if (!action) return undefined
+  const label = action.label.trim()
+  if (!label) return undefined
+  if (action.type === 'navigate') {
+    const path = action.path.trim()
+    return path ? { type: 'navigate', label, path } : undefined
+  }
+  const eventName = action.eventName.trim()
+  return eventName ? { type: 'event', label, eventName } : undefined
+}
+
 export function createNotificationPayload(input: NotificationInput): NotificationPayload {
   const source = input.source ?? 'operation'
   const message = input.message.trim() || '未提供详细信息'
-  const action = input.action?.label.trim() && input.action.path.trim()
-    ? {
-        ...input.action,
-        label: input.action.label.trim(),
-        path: input.action.path.trim(),
-      }
-    : undefined
+  const action = normalizeInputAction(input.action)
 
   return {
     type: input.type,

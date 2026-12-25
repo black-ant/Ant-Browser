@@ -128,6 +128,7 @@ export function NotificationsPage() {
               const sourceLabel = notification.source
                 ? notificationSourceLabels[notification.source]
                 : '系统'
+              const eventAction = notification.action?.type === 'event' ? notification.action : null
 
               return (
                 <article
@@ -169,6 +170,19 @@ export function NotificationsPage() {
                         {notification.action.label}
                         <ArrowRight className="h-3.5 w-3.5" />
                       </Link>
+                    )}
+                    {eventAction && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          markAsRead(notification.id)
+                          window.dispatchEvent(new CustomEvent(eventAction.eventName))
+                        }}
+                        className="mt-2 inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-primary)] transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-bg-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-1"
+                      >
+                        {eventAction.label}
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
                     )}
                   </div>
                   {!notification.read && (

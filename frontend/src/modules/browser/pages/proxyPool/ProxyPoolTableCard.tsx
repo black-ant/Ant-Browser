@@ -209,10 +209,10 @@ export function ProxyPoolTableCard({
               title={[
                 '订阅中已无此节点（名称/国家都未匹配，或导入时被取消勾选加入忽略名单）',
                 '节点保留、实例绑定不变，订阅里重新出现时自动恢复',
-                record.sourceMissingSince ? `异常自 ${record.sourceMissingSince}` : '',
+                record.sourceMissingSince ? `失效自 ${record.sourceMissingSince}` : '',
               ].filter(Boolean).join('；')}
             >
-              异常
+              已失效
             </span>
           )}
         </div>

@@ -361,7 +361,7 @@ export interface BrowserProxy {
   sourceFetchProxyId?: string
   /** 最近一次订阅刷新失败的错误信息（成功刷新后由后端清空） */
   sourceLastRefreshError?: string
-  /** 订阅刷新后该节点已不在来源列表中（名称/国家都匹配不上），保留在池内但标记异常 */
+  /** 订阅刷新后该节点已不在来源列表中（名称/国家都匹配不上），保留在池内但标记已失效 */
   sourceMissing?: boolean
   sourceMissingSince?: string
   lastLatencyMs?: number
@@ -373,7 +373,7 @@ lastTestedAt?: string
   lastIPHealthJson?: string
 }
 
-/** 订阅源刷新结果（后端统一匹配逻辑：名称 → 同国家 → 标记异常） */
+/** 订阅源刷新结果（后端统一匹配逻辑：名称 → 同国家 → 标记已失效） */
 export interface ProxySourceRefreshResult {
   sourceId: string
   sourceUrl: string
@@ -385,13 +385,29 @@ export interface ProxySourceRefreshResult {
   total: number
 }
 
-/** 清理异常节点时被跳过的行：仍被实例绑定或虚拟分组引用 */
+/** 清理已失效节点时被跳过的行：仍被实例绑定或虚拟分组引用 */
 export interface ProxyMissingCleanupSkip {
   proxyId: string
   proxyName: string
   sourceId: string
   /** instance = 被实例绑定 / virtual_group = 被虚拟分组引用 */
   reason: string
+  detail: string
+}
+
+/** 实例代理变更记录（自动故障切换 / 绑定自愈） */
+export interface InstanceProxyChangeLog {
+  id: number
+  at: string
+  profileId: string
+  profileName: string
+  groupId: string
+  groupName: string
+  fromProxyId: string
+  toProxyId: string
+  kind: string
+  trigger: string
+  status: string
   detail: string
 }
 

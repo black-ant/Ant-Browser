@@ -87,6 +87,16 @@ func (a *App) handleVirtualGroupProxyFailure(profileID string, proxyID string, t
 			logger.F("failed_proxy_id", proxyID),
 			logger.F("trigger", trigger),
 		)
+		a.recordInstanceProxyChange(browser.InstanceProxyChangeLog{
+			ProfileID:   profileID,
+			GroupID:     group.GroupId,
+			GroupName:   group.GroupName,
+			FromProxyID: proxyID,
+			Kind:        browser.InstanceProxyChangeFailover,
+			Trigger:     trigger,
+			Status:      browser.InstanceProxyChangeFailed,
+			Detail:      "组内没有可切换的健康成员，实例保留在当前代理",
+		})
 		return
 	}
 
@@ -100,6 +110,17 @@ func (a *App) handleVirtualGroupProxyFailure(profileID string, proxyID string, t
 			logger.F("max_attempts", a.runtimeFailoverMaxAttempts()),
 			logger.F("trigger", trigger),
 		)
+		a.recordInstanceProxyChange(browser.InstanceProxyChangeLog{
+			ProfileID:   profileID,
+			GroupID:     group.GroupId,
+			GroupName:   group.GroupName,
+			FromProxyID: proxyID,
+			ToProxyID:   strings.TrimSpace(next.ProxyId),
+			Kind:        browser.InstanceProxyChangeFailover,
+			Trigger:     trigger,
+			Status:      browser.InstanceProxyChangeBlocked,
+			Detail:      "故障切换被冷却或次数上限拦截，实例保留在当前代理",
+		})
 		return
 	}
 
@@ -129,6 +150,17 @@ func (a *App) handleVirtualGroupProxyFailure(profileID string, proxyID string, t
 			logger.F("group_id", group.GroupId),
 			logger.F("error", err.Error()),
 		)
+		a.recordInstanceProxyChange(browser.InstanceProxyChangeLog{
+			ProfileID:   profileID,
+			GroupID:     group.GroupId,
+			GroupName:   group.GroupName,
+			FromProxyID: proxyID,
+			ToProxyID:   requestedProxyID,
+			Kind:        browser.InstanceProxyChangeFailover,
+			Trigger:     trigger,
+			Status:      browser.InstanceProxyChangeFailed,
+			Detail:      "重启实例失败：" + err.Error(),
+		})
 		return
 	}
 
@@ -137,6 +169,16 @@ func (a *App) handleVirtualGroupProxyFailure(profileID string, proxyID string, t
 	if actualProxyID == "" {
 		actualProxyID = requestedProxyID
 	}
+	a.recordInstanceProxyChange(browser.InstanceProxyChangeLog{
+		ProfileID:   profileID,
+		GroupID:     group.GroupId,
+		GroupName:   group.GroupName,
+		FromProxyID: proxyID,
+		ToProxyID:   actualProxyID,
+		Kind:        browser.InstanceProxyChangeFailover,
+		Trigger:     trigger,
+		Status:      browser.InstanceProxyChangeSuccess,
+	})
 	a.emitRuntimeEvent("proxy:virtual-group:failover", map[string]interface{}{
 		"profileId":        profileID,
 		"groupId":          group.GroupId,
@@ -148,6 +190,51 @@ func (a *App) handleVirtualGroupProxyFailure(profileID string, proxyID string, t
 		"attempt":          attempt,
 		"at":               time.Now().Format(time.RFC3339),
 	})
+}
+
+// recordInstanceProxyChange 落库一条实例代理变更记录。记录失败只记日志，不影响切换主流程。
+func (a *App) recordInstanceProxyChange(entry browser.InstanceProxyChangeLog) {
+	if entry.ProfileName == "" {
+		entry.ProfileName = a.profileDisplayName(entry.ProfileID)
+	}
+	a.insertInstanceProxyChange(entry)
+}
+
+// insertInstanceProxyChange 只写库、不访问 browserMgr.Mutex，供已持锁的调用方使用。
+func (a *App) insertInstanceProxyChange(entry browser.InstanceProxyChangeLog) {
+	if a == nil || a.browserMgr == nil || a.browserMgr.InstanceProxyChangeLogDAO == nil {
+		return
+	}
+	entry.At = time.Now().Format(time.RFC3339)
+	entry.Status = browser.NormalizeInstanceProxyChangeStatus(entry.Status)
+	entry.ProfileName = strings.TrimSpace(entry.ProfileName)
+	if entry.ProfileName == "" {
+		entry.ProfileName = entry.ProfileID
+	}
+	if entry.Kind == "" {
+		entry.Kind = browser.InstanceProxyChangeFailover
+	}
+	if err := a.browserMgr.InstanceProxyChangeLogDAO.Insert(entry); err != nil {
+		logger.New("VirtualGroup").Warn("写入实例代理变更记录失败",
+			logger.F("profile_id", entry.ProfileID),
+			logger.F("error", err.Error()),
+		)
+	}
+}
+
+// profileDisplayName 从内存实例表取实例名称，取不到时回退为 ID。
+func (a *App) profileDisplayName(profileID string) string {
+	profileID = strings.TrimSpace(profileID)
+	if a != nil && a.browserMgr != nil {
+		a.browserMgr.Mutex.Lock()
+		if profile := a.browserMgr.Profiles[profileID]; profile != nil && strings.TrimSpace(profile.ProfileName) != "" {
+			name := profile.ProfileName
+			a.browserMgr.Mutex.Unlock()
+			return name
+		}
+		a.browserMgr.Mutex.Unlock()
+	}
+	return profileID
 }
 
 // isProfileRunning 实例当前是否在运行。
