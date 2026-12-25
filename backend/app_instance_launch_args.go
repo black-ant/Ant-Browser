@@ -172,7 +172,7 @@ func (a *App) openBrowserWindowForRunningProfile(profile *BrowserProfile, extraL
 		args = append(args, "about:blank")
 	}
 
-	cmd, err := startBrowserWindowProcess(chromeBinaryPath, args)
+	cmd, err := a.startKernelWindow(profile, chromeBinaryPath, args)
 	if err != nil {
 		return fmt.Errorf("%s", describeChromeProcessStartError(chromeBinaryPath, err))
 	}

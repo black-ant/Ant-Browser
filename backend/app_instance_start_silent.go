@@ -71,7 +71,7 @@ func (a *App) ensureSilentWindowExtension() (string, error) {
 func ensureSilentWindowExtensionLoaded(debugPort int, extDir string) (string, error) {
 	loaded, err := cdpBrowserCallResult(debugPort, cdpMethodExtensionsGet, nil)
 	if err != nil {
-		return "", fmt.Errorf("CDP 扩展接口不可用，无法静默启动: %w", err)
+		return "", fmt.Errorf("CDP 扩展接口不可用，无法静默启动: %w", classifySilentExtensionError(err))
 	}
 	extID := findSilentHelperExtensionID(loaded, extDir)
 	if extID != "" {
@@ -85,7 +85,7 @@ func ensureSilentWindowExtensionLoaded(debugPort int, extDir string) (string, er
 				return id, nil
 			}
 		}
-		return "", fmt.Errorf("通过 CDP 加载静默启动助手扩展失败: %w", err)
+		return "", fmt.Errorf("通过 CDP 加载静默启动助手扩展失败: %w", classifySilentExtensionError(err))
 	}
 	extID = strings.TrimSpace(fmt.Sprint(result["id"]))
 	if extID == "" || extID == "<nil>" {

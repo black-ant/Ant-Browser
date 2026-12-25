@@ -27,6 +27,7 @@ type browserStartInput struct {
 type browserStartPlan struct {
 	profile          *BrowserProfile
 	chromeBinaryPath string
+	processEnv       []string
 	userDataDir      string
 	args             []string
 

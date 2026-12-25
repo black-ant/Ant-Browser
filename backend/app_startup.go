@@ -177,6 +177,7 @@ func (a *App) reportDatabaseRecovery(log *logger.Logger, recovery database.Recov
 
 func (a *App) startupInitManagers(cfg *config.Config, db *database.DB) error {
 	a.browserMgr = browser.NewManager(cfg, a.appRoot)
+	a.initKernels()
 	a.browserMgr.EventEmitter = a.emitRuntimeEvent
 	a.browserMgr.ProfileRuntimeDetector = func(profile *browser.Profile) bool {
 		return browserProfileHasRuntime(a, profile, nil)

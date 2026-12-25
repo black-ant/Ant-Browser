@@ -236,6 +236,18 @@ chrome/
     ...
 \`\`\`
 
+## 内核类型
+
+\`\`\`text
+fingerprint-chromium   默认，能改指纹
+Cloak                  能改指纹；目录里也可以是 chromium-<version>/ 子目录
+Clearcote              能改指纹；目录名以 clearcote 开头
+通用 Chromium          Chromium、Chrome、Edge、Brave，不能改指纹
+\`\`\`
+
+- 类型按目录名识别，认不出时按 fingerprint-chromium 处理，可以在内核管理里改
+- 不同内核支持的指纹参数不同，以实例编辑页的内核能力表为准
+
 ## 两种准备方式
 
 \`\`\`text
@@ -274,7 +286,7 @@ chrome/
 
 \`\`\`text
 1. 目录下能看到 chrome.exe
-2. 内核管理页能识别到该目录
+2. 内核管理页能识别到该目录，内核类型正确
 3. 实例绑定的是正确版本
 \`\`\`
 `

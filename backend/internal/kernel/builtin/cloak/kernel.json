@@ -1,0 +1,113 @@
+{
+  "id": "cloak",
+  "name": "Cloak",
+  "description": "CloakBrowser 改版 Chromium。可以填它的缓存目录，里面有多个 chromium-<版本> 时使用最高版本",
+  "homepage": "https://github.com/CloakHQ/CloakBrowser",
+  "aliases": [
+    "cloakbrowser",
+    "cloak-browser",
+    "cloak_browser"
+  ],
+  "executable": {
+    "windows": [
+      "chrome.exe"
+    ],
+    "linux": [
+      "chrome"
+    ],
+    "darwin": [
+      "Chromium.app/Contents/MacOS/Chromium"
+    ]
+  },
+  "version": {
+    "dirName": "^chromium-v?(\\d+(?:\\.\\d+)+)(?:-pro)?$",
+    "manifest": true,
+    "command": true
+  },
+  "detect": {
+    "dirName": "^cloak|^chromium-v?\\d+(?:\\.\\d+)+(?:-pro)?$"
+  },
+  "env": [
+    "CLOAKBROWSER_"
+  ],
+  "envExample": [
+    "CLOAKBROWSER_LICENSE_KEY=your-key",
+    "CLOAKBROWSER_CACHE_DIR=D:/cloak-cache"
+  ],
+  "notes": [
+    "Cloak 支持指定 GPU、设备内存和屏幕尺寸；没有单独的 Canvas、ClientRects 噪声开关，噪声由指纹种子决定。"
+  ],
+  "fingerprint": {
+    "mode": "rules",
+    "seed": {
+      "min": 10000,
+      "max": 99999
+    },
+    "expect": {
+      "language": [
+        "--lang",
+        "--fingerprint-locale"
+      ],
+      "timezone": [
+        "--timezone",
+        "--fingerprint-timezone"
+      ],
+      "deviceMemory": [
+        "--fingerprint-device-memory"
+      ],
+      "webglVendor": [
+        "--fingerprint-gpu-vendor"
+      ],
+      "webglRenderer": [
+        "--fingerprint-gpu-renderer"
+      ]
+    },
+    "args": [
+      {"name": "--fingerprint", "label": "指纹种子", "hint": "Canvas、WebGL、Audio、ClientRects 噪声都由它决定"},
+      {"name": "--fingerprint-platform", "label": "平台"},
+      {"name": "--fingerprint-platform-version", "label": "系统版本"},
+      {"name": "--fingerprint-brand", "label": "浏览器品牌"},
+      {"name": "--fingerprint-brand-version", "label": "品牌版本"},
+      {"name": "--fingerprint-locale", "label": "语言"},
+      {"name": "--fingerprint-timezone", "label": "时区"},
+      {"name": "--fingerprint-hardware-concurrency", "label": "CPU 核心数"},
+      {"name": "--fingerprint-device-memory", "label": "设备内存"},
+      {"name": "--fingerprint-screen-width", "label": "屏幕宽度"},
+      {"name": "--fingerprint-screen-height", "label": "屏幕高度"},
+      {"name": "--fingerprint-gpu-vendor", "label": "GPU Vendor"},
+      {"name": "--fingerprint-gpu-renderer", "label": "GPU Renderer"},
+      {"name": "--fingerprint-webrtc-ip", "label": "WebRTC 出口 IP"},
+      {"name": "--fingerprint-noise", "label": "噪声总开关"},
+      {"name": "--fingerprint-storage-quota", "label": "存储配额"},
+      {"name": "--fingerprint-taskbar-height", "label": "任务栏高度"},
+      {"name": "--fingerprint-windows-font-metrics", "label": "Windows 字体度量", "hint": "146 没有这个参数，需要 148 以上"},
+      {"name": "--fingerprint-allow-3p-cookies", "label": "第三方 Cookie", "hint": "146 没有这个参数，需要更新的版本"},
+      {"name": "--fingerprint-sapi-voices", "label": "语音合成列表", "hint": "146 没有这个参数，需要更新的版本"},
+      {"name": "--license-through-proxy", "label": "授权验证走代理", "hint": "146 没有这个参数，需要更新的版本"},
+      {"name": "--window-size", "label": "窗口大小"},
+      {"name": "--lang", "label": "语言（Chromium 原生）"},
+      {"name": "--accept-lang", "label": "Accept-Language（Chromium 原生）"},
+      {"name": "--webrtc-ip-handling-policy", "label": "WebRTC 策略（Chromium 原生）"},
+      {"name": "--disable-non-proxied-udp", "label": "WebRTC", "action": "ignored", "hint": "实测 Cloak 146 默认就不建立 UDP 连接；要写明策略请用 --webrtc-ip-handling-policy=disable_non_proxied_udp"},
+      {"name": "--disable-spoofing", "label": "排除伪装", "action": "ignored", "hint": "请改用 --fingerprint-noise=false"},
+      {"name": "--disable-gpu-fingerprint", "label": "GPU 伪装开关", "action": "ignored", "hint": "请改用 --fingerprint-gpu-vendor 和 --fingerprint-gpu-renderer"},
+      {"name": "--timezone", "label": "时区", "action": "ignored", "hint": "请改用 --fingerprint-timezone"},
+      {"name": "--fingerprinting-canvas-image-data-noise", "label": "Canvas ImageData", "action": "ignored", "hint": "噪声由 --fingerprint 种子决定，用 --fingerprint-noise=false 整体关闭"},
+      {"name": "--fingerprinting-client-rects-noise", "label": "ClientRects", "action": "ignored", "hint": "噪声由 --fingerprint 种子决定，用 --fingerprint-noise=false 整体关闭"},
+      {"name": "--fingerprinting-canvas-measuretext-noise", "label": "Canvas MeasureText", "action": "ignored", "hint": "噪声由 --fingerprint 种子决定，用 --fingerprint-noise=false 整体关闭"},
+      {"name": "--fingerprint-canvas-noise", "label": "Canvas ImageData", "action": "ignored", "hint": "噪声由 --fingerprint 种子决定，用 --fingerprint-noise=false 整体关闭"},
+      {"name": "--fingerprint-client-rects-noise", "label": "ClientRects", "action": "ignored", "hint": "噪声由 --fingerprint 种子决定，用 --fingerprint-noise=false 整体关闭"},
+      {"name": "--fingerprint-audio-noise", "label": "Audio", "action": "ignored", "hint": "噪声由 --fingerprint 种子决定，用 --fingerprint-noise=false 整体关闭"},
+      {"name": "--fingerprint-webgl-vendor", "label": "WebGL Vendor", "action": "ignored", "hint": "请改用 --fingerprint-gpu-vendor"},
+      {"name": "--fingerprint-webgl-renderer", "label": "WebGL Renderer", "action": "ignored", "hint": "请改用 --fingerprint-gpu-renderer"},
+      {"name": "--fingerprint-color-depth", "label": "色深", "action": "ignored"},
+      {"name": "--fingerprint-touch-points", "label": "触控点", "action": "ignored"},
+      {"name": "--fingerprint-do-not-track", "label": "Do Not Track", "action": "ignored"},
+      {"name": "--fingerprint-media-devices", "label": "媒体设备", "action": "ignored"},
+      {"name": "--fingerprint-font-list", "label": "字体", "action": "ignored"},
+      {"name": "--fingerprint-fonts", "label": "字体", "action": "ignored"},
+      {"name": "--fingerprint-location", "label": "地理位置", "action": "ignored"},
+      {"name": "--fingerprint-device-scale-factor", "label": "DPR", "action": "ignored"}
+    ]
+  }
+}

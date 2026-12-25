@@ -188,12 +188,12 @@ func (a *App) scanChromeDir(chromeRoot string) []browser.Core {
 	// 如果根目录本身就有浏览器可执行文件，视为单内核结构
 	if _, _, ok := browser.FindCoreExecutableShallow(baseDir); ok {
 		return []browser.Core{
-			{
+			browser.WithDetectedBackend(baseDir, browser.Core{
 				CoreId:    "default",
 				CoreName:  "默认内核",
 				CorePath:  chromeRoot,
 				IsDefault: true,
-			},
+			}),
 		}
 	}
 
@@ -215,12 +215,12 @@ func (a *App) scanChromeDir(chromeRoot string) []browser.Core {
 			continue // 没有浏览器可执行文件，跳过
 		}
 		isDefault := len(cores) == 0
-		cores = append(cores, browser.Core{
+		cores = append(cores, browser.WithDetectedBackend(absCoreDir, browser.Core{
 			CoreId:    fmt.Sprintf("core-%s", entry.Name()),
 			CoreName:  fmt.Sprintf("Chrome %s", entry.Name()),
 			CorePath:  subPath,
 			IsDefault: isDefault,
-		})
+		}))
 		log.Debug("发现内核", logger.F("name", entry.Name()), logger.F("path", subPath))
 	}
 	return cores

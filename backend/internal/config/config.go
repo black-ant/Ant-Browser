@@ -325,6 +325,11 @@ type BrowserCore struct {
 	CoreName  string `yaml:"core_name" json:"coreName"`
 	CorePath  string `yaml:"core_path" json:"corePath"`
 	IsDefault bool   `yaml:"is_default" json:"isDefault"`
+	// CoreBackend 是内核类型，取值为描述文件的 id，空值按 fingerprint_chromium 处理。
+	// 指浏览器内核，与代理内核（preferred_kernel）无关。
+	CoreBackend string `yaml:"core_backend,omitempty" json:"coreBackend,omitempty"`
+	// CoreEnv 是启动该内核时追加的环境变量，格式 KEY=VALUE，允许哪些由描述文件决定。
+	CoreEnv []string `yaml:"core_env,omitempty" json:"coreEnv,omitempty"`
 }
 
 type BrowserProxy struct {

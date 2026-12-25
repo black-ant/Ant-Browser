@@ -17,11 +17,11 @@ func (m *Manager) ApplyDefaults(profile *Profile) (bool, string, error) {
 	log := logger.New("Browser")
 	if profile.FingerprintArgs == nil || len(profile.FingerprintArgs) == 0 {
 		if m.Config != nil {
-			profile.FingerprintArgs = append([]string{}, m.Config.Browser.DefaultFingerprintArgs...)
+			profile.FingerprintArgs = m.defaultFingerprintArgsForCore(profile.CoreId)
 			defaultsChanged = len(profile.FingerprintArgs) > 0
 		}
 	}
-	upgradedFingerprintArgs := upgradeLegacyMinimalFingerprintArgs(profile.FingerprintArgs)
+	upgradedFingerprintArgs := m.upgradeLegacyMinimalFingerprintArgsForProfile(profile.CoreId, profile.FingerprintArgs)
 	if !stringSlicesEqual(profile.FingerprintArgs, upgradedFingerprintArgs) {
 		profile.FingerprintArgs = upgradedFingerprintArgs
 		defaultsChanged = true

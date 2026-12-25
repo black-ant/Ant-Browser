@@ -31,6 +31,9 @@ func CoreExecutablePlatform() string {
 
 // FindCoreExecutable 在指定目录查找可执行文件，返回绝对路径和命中的候选名。
 func FindCoreExecutable(baseDir string) (string, string, bool) {
+	if path, candidate, ok := findExecutableByKernel(baseDir); ok {
+		return path, candidate, true
+	}
 	if directPath, directCandidate, ok := FindCoreExecutableShallow(baseDir); ok {
 		return directPath, directCandidate, true
 	}

@@ -92,7 +92,7 @@ func (a *App) BrowserProfileFingerprintCheck(profileId string) (*BrowserFingerpr
 	return &BrowserFingerprintCheckResult{
 		ProfileId: profile.ProfileId,
 		Runtime:   runtimeInfo,
-		Expected:  buildBrowserFingerprintExpected(a.fingerprintCheckExpectedArgsFromProfile(profile)),
+		Expected:  a.kernelFingerprintExpected(profile, a.fingerprintCheckExpectedArgsFromProfile(profile)),
 	}, nil
 }
 

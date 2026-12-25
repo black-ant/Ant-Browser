@@ -29,6 +29,7 @@ type App struct {
 	db                          *database.DB
 	interceptor                 *logger.MethodInterceptor
 	browserMgr                  *browser.Manager
+	kernels                     kernelState
 	xrayMgr                     *proxy.XrayManager
 	clashMgr                    *proxy.ClashManager
 	singboxMgr                  *proxy.SingBoxManager

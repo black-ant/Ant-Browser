@@ -529,6 +529,85 @@ export namespace backend {
 	        this.failedList = source["failedList"];
 	    }
 	}
+	export class BrowserCoreBackendOption {
+	    value: string;
+	    label: string;
+	    description: string;
+	    env: string[];
+	    envExample: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new BrowserCoreBackendOption(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.value = source["value"];
+	        this.label = source["label"];
+	        this.description = source["description"];
+	        this.env = source["env"];
+	        this.envExample = source["envExample"];
+	    }
+	}
+	export class BrowserCoreCapabilityOf {
+	    id: string;
+	    label: string;
+	    status: string;
+	    detail: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BrowserCoreCapabilityOf(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.label = source["label"];
+	        this.status = source["status"];
+	        this.detail = source["detail"];
+	    }
+	}
+	export class BrowserCoreCapabilities {
+	    coreId: string;
+	    kernel: string;
+	    version: string;
+	    checked: boolean;
+	    checkedAt: string;
+	    results: BrowserCoreCapabilityOf[];
+	
+	    static createFrom(source: any = {}) {
+	        return new BrowserCoreCapabilities(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.coreId = source["coreId"];
+	        this.kernel = source["kernel"];
+	        this.version = source["version"];
+	        this.checked = source["checked"];
+	        this.checkedAt = source["checkedAt"];
+	        this.results = this.convertValues(source["results"], BrowserCoreCapabilityOf);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class BrowserExtensionManualDownloadFile {
 	    fileName: string;
 	    filePath: string;
@@ -1970,6 +2049,8 @@ export namespace browser {
 	    coreName: string;
 	    corePath: string;
 	    isDefault: boolean;
+	    coreBackend: string;
+	    coreEnv: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new CoreInput(source);
@@ -1981,6 +2062,8 @@ export namespace browser {
 	        this.coreName = source["coreName"];
 	        this.corePath = source["corePath"];
 	        this.isDefault = source["isDefault"];
+	        this.coreBackend = source["coreBackend"];
+	        this.coreEnv = source["coreEnv"];
 	    }
 	}
 	export class CoreValidateResult {
@@ -2147,6 +2230,7 @@ export namespace browser {
 	    groupId: string;
 	    launchCode: string;
 	    windowMarkerCode?: string;
+	    background?: boolean;
 	    running: boolean;
 	    debugPort: number;
 	    debugReady: boolean;
@@ -2188,6 +2272,7 @@ export namespace browser {
 	        this.groupId = source["groupId"];
 	        this.launchCode = source["launchCode"];
 	        this.windowMarkerCode = source["windowMarkerCode"];
+	        this.background = source["background"];
 	        this.running = source["running"];
 	        this.debugPort = source["debugPort"];
 	        this.debugReady = source["debugReady"];
@@ -2347,6 +2432,8 @@ export namespace config {
 	    coreName: string;
 	    corePath: string;
 	    isDefault: boolean;
+	    coreBackend?: string;
+	    coreEnv?: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new BrowserCore(source);
@@ -2358,6 +2445,8 @@ export namespace config {
 	        this.coreName = source["coreName"];
 	        this.corePath = source["corePath"];
 	        this.isDefault = source["isDefault"];
+	        this.coreBackend = source["coreBackend"];
+	        this.coreEnv = source["coreEnv"];
 	    }
 	}
 	export class BrowserProxy {
@@ -2594,6 +2683,7 @@ export namespace launchcode {
 	    skipDefaultStartUrls: boolean;
 	    proxyId: string;
 	    proxyConfig: string;
+	    background: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new LaunchRequestParams(source);
@@ -2606,6 +2696,7 @@ export namespace launchcode {
 	        this.skipDefaultStartUrls = source["skipDefaultStartUrls"];
 	        this.proxyId = source["proxyId"];
 	        this.proxyConfig = source["proxyConfig"];
+	        this.background = source["background"];
 	    }
 	}
 

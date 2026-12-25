@@ -46,6 +46,9 @@ func (m *Manager) GetDefaultCore() (Core, bool) {
 
 // ResolveCoreExecutable 解析内核可执行文件路径
 func (m *Manager) ResolveCoreExecutable(core Core) (string, error) {
+	if exePath, handled, err := m.resolveExecutableByKernel(core); handled {
+		return exePath, err
+	}
 	corePath := strings.TrimSpace(core.CorePath)
 	if corePath == "" {
 		return "", fmt.Errorf("浏览器内核路径为空，请在“内核管理”中补充内核目录")
@@ -65,6 +68,9 @@ func (m *Manager) ResolveCoreExecutable(core Core) (string, error) {
 
 // ValidateCorePath 验证内核路径是否有效
 func (m *Manager) ValidateCorePath(corePath string) CoreValidateResult {
+	if result, handled := m.validateCorePathByKernel(corePath); handled {
+		return result
+	}
 	corePath = strings.TrimSpace(corePath)
 	if corePath == "" {
 		return CoreValidateResult{Valid: false, Message: "路径不能为空"}

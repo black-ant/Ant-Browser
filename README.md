@@ -18,6 +18,19 @@ Ant Browser 当前推荐配套使用的浏览器内核，来源于开源项目 [
 
 这个项目为 Ant Browser 的内核准备提供了直接可用的基础来源，这里先对原项目做明确推荐与致谢。
 
+### 支持的内核
+
+| 内核 | 能否改指纹 | 目录要求 |
+| --- | --- | --- |
+| fingerprint-chromium（默认） | 能 | 目录下有 `chrome.exe`（Linux 为 `chrome`） |
+| [Cloak](https://github.com/CloakHQ/CloakBrowser) | 能 | 目录下有浏览器程序，或 `chromium-<版本>/` 子目录 |
+| [Clearcote](https://github.com/clearcotelabs/clearcote-browser) | 能 | 目录下有浏览器程序，目录名以 `clearcote` 开头 |
+| 通用 Chromium（Chromium、Chrome、Edge、Brave） | 不能 | 目录下有浏览器程序 |
+
+内核类型按目录名识别，认不出时按 fingerprint-chromium 处理，可以在「内核管理」里改。不同内核支持的指纹参数不同，以实例编辑页的「内核能力表」为准。
+
+要用其他内核，新建 `data/kernels/<目录>/kernel.json` 描述它的程序位置、版本识别和参数规则，重启后就能选到，写法见 [docs/kernels.md](docs/kernels.md)。
+
 Ant Browser 的目标很明确：在一台桌面设备上，帮助用户稳定管理多个彼此隔离的浏览器实例，并配合代理池、浏览器内核和快捷启动能力完成日常运营或测试工作。
 
 ## 目录
@@ -322,7 +335,7 @@ bash publish/mac/publish-mac.sh --arch arm64
 
 1. 打开应用，进入 `指纹浏览器 > 内核管理`
 2. 优先使用应用内下载功能准备内核
-3. 如果手动准备内核，请确保目录下存在 `chrome.exe`
+3. 如果手动准备内核，请确保目录下存在 `chrome.exe`，其他内核见[支持的内核](#支持的内核)
 
 建议目录结构：
 
@@ -370,7 +383,7 @@ Windows 升级或卸载旧版本时，安装器会先将旧安装目录中的 `b
 
 ### 1. 应用无法启动怎么办？
 
-先检查浏览器内核路径是否有效，并确认目标目录下存在 `chrome.exe`。
+先检查浏览器内核路径是否有效，并确认目标目录下存在 `chrome.exe`、内核类型没有选错。
 
 ### 2. 实例启动了但代理没有生效怎么办？
 
