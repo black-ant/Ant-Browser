@@ -39,6 +39,7 @@ export function SettingsPage() {
   const [automationNodeSourceDraft, setAutomationNodeSourceDraft] = useState<AutomationNodeSource>('auto')
   const [automationSystemNodePathDraft, setAutomationSystemNodePathDraft] = useState('')
   const [automationRuntimeDirty, setAutomationRuntimeDirty] = useState(false)
+  const [launchServerHostDraft, setLaunchServerHostDraft] = useState('127.0.0.1')
   const [launchServerPortDraft, setLaunchServerPortDraft] = useState('19876')
   const [launchServerBaseUrl, setLaunchServerBaseUrl] = useState('')
   const [launchServerReady, setLaunchServerReady] = useState(false)
@@ -73,6 +74,7 @@ export function SettingsPage() {
       ])
       setSettings(data)
       setAutomationState(automation)
+      setLaunchServerHostDraft(launchServer.preferredHost || '127.0.0.1')
       setLaunchServerPortDraft(String(launchServer.preferredPort || launchServer.port || 19876))
       setLaunchServerBaseUrl(launchServer.baseUrl)
       setLaunchServerReady(launchServer.ready)
@@ -122,6 +124,7 @@ export function SettingsPage() {
       setAutomationNodeSourceDraft((automation.settings.nodeSource || 'auto') as AutomationNodeSource)
       setAutomationSystemNodePathDraft(automation.settings.systemNodePath || '')
       setAutomationRuntimeDirty(false)
+      setLaunchServerHostDraft(launchServer.preferredHost || '127.0.0.1')
       setLaunchServerPortDraft(String(launchServer.preferredPort || launchServer.port || 19876))
       setLaunchServerBaseUrl(launchServer.baseUrl)
       setLaunchServerReady(launchServer.ready)
@@ -257,11 +260,12 @@ export function SettingsPage() {
 
     setLaunchServerSaving(true)
     try {
-      const next = await saveLaunchServerSettings(port)
+      const next = await saveLaunchServerSettings(launchServerHostDraft, port)
+      setLaunchServerHostDraft(next.preferredHost || launchServerHostDraft)
       setLaunchServerPortDraft(String(next.preferredPort || next.port || port))
       setLaunchServerBaseUrl(next.baseUrl)
       setLaunchServerReady(next.ready)
-      toast.success(`本地 API 端口已保存：${next.port}`)
+      toast.success(`本地 API 已保存：${next.baseUrl || next.port}`)
     } catch (error: any) {
       toast.error(error?.message || '本地 API 端口保存失败')
     } finally {
@@ -308,6 +312,7 @@ export function SettingsPage() {
         automationNodeSourceDraft={automationNodeSourceDraft}
         automationSystemNodePathDraft={automationSystemNodePathDraft}
         automationRuntimeDirty={automationRuntimeDirty}
+        launchServerHostDraft={launchServerHostDraft}
         launchServerPortDraft={launchServerPortDraft}
         launchServerBaseUrl={launchServerBaseUrl}
         launchServerReady={launchServerReady}
@@ -324,6 +329,7 @@ export function SettingsPage() {
           setAutomationProbe(null)
           setAutomationRuntimeDirty(true)
         }}
+        onLaunchServerHostDraftChange={setLaunchServerHostDraft}
         onLaunchServerPortDraftChange={setLaunchServerPortDraft}
         onSaveLaunchServerPort={() => { void handleLaunchServerPortSave() }}
         onTypeScriptBuildChange={handleAutomationTypeScriptBuildChange}

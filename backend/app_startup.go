@@ -234,8 +234,9 @@ func (a *App) startupInitLaunchCode(log *logger.Logger) {
 }
 
 func (a *App) startupInitLaunchServer(log *logger.Logger) {
+	host := a.config.LaunchServer.Host
 	port := a.config.LaunchServer.Port
-	a.launchServer = launchcode.NewLaunchServer(a.launchCodeSvc, a, a.browserMgr, port)
+	a.launchServer = launchcode.NewLaunchServer(a.launchCodeSvc, a, a.browserMgr, host, port)
 	a.launchServer.SetAPIAuthConfig(launchcode.APIAuthConfig{
 		Enabled: a.config.LaunchServer.Auth.Enabled,
 		APIKey:  a.config.LaunchServer.Auth.APIKey,
@@ -246,7 +247,8 @@ func (a *App) startupInitLaunchServer(log *logger.Logger) {
 		return
 	}
 	log.Debug("LaunchServer 监听地址",
-		logger.F("url", fmt.Sprintf("http://127.0.0.1:%d", a.launchServer.Port())),
+		logger.F("url", a.launchServer.CDPURL()),
+		logger.F("host", a.launchServer.Host()),
 		logger.F("preferred_port", port),
 	)
 }

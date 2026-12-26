@@ -109,6 +109,7 @@ type LaunchServer struct {
 	service     *LaunchCodeService
 	starter     BrowserStarter
 	browserMgr  *browser.Manager
+	host        string
 	port        int
 	server      *http.Server
 	listener    net.Listener
@@ -126,12 +127,14 @@ type LaunchServer struct {
 	apiAuth     APIAuthConfig
 }
 
-// NewLaunchServer 创建 LaunchServer
-func NewLaunchServer(service *LaunchCodeService, starter BrowserStarter, mgr *browser.Manager, port int) *LaunchServer {
+// NewLaunchServer 创建 LaunchServer。
+// host 为空或 localhost 时归一为 127.0.0.1；传 0.0.0.0 会监听所有网卡。
+func NewLaunchServer(service *LaunchCodeService, starter BrowserStarter, mgr *browser.Manager, host string, port int) *LaunchServer {
 	srv := &LaunchServer{
 		service:     service,
 		starter:     starter,
 		browserMgr:  mgr,
+		host:        normalizeBindHost(host),
 		port:        port,
 		activeTasks: make(map[string]*launchTaskState),
 	}
@@ -139,15 +142,109 @@ func NewLaunchServer(service *LaunchCodeService, starter BrowserStarter, mgr *br
 	return srv
 }
 
+// normalizeBindHost 把空值/本机别名归一为 127.0.0.1。
+func normalizeBindHost(host string) string {
+	host = strings.TrimSpace(host)
+	if host == "" || strings.EqualFold(host, "localhost") {
+		return "127.0.0.1"
+	}
+	return host
+}
+
+// isLoopbackBindHost 判断监听地址是否只绑定本机。
+func isLoopbackBindHost(host string) bool {
+	host = strings.TrimSpace(host)
+	if host == "" || strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// advertiseHost 返回写进 URL 的对外地址：监听通配地址时取首个非回环 IPv4。
+func advertiseHost(host string) string {
+	host = strings.TrimSpace(host)
+	if host == "" || isLoopbackBindHost(host) {
+		return "127.0.0.1"
+	}
+	if host != "0.0.0.0" && host != "::" {
+		return host
+	}
+	if ip := preferredLANIPv4(); ip != "" {
+		return ip
+	}
+	return "127.0.0.1"
+}
+
+// virtualInterfacePrefixes 是常见的虚拟网卡前缀，避免把 Docker/隧道地址当成对外地址。
+var virtualInterfacePrefixes = []string{
+	"utun", "bridge", "docker", "vmenet", "awdl", "llw", "gif", "stf", "anpi", "vmnet",
+}
+
+// preferredLANIPv4 选取最可能的局域网 IPv4：跳过回环、down 与虚拟网卡，优先私有网段。
+func preferredLANIPv4() string {
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return ""
+	}
+	var fallback []string
+	for _, iface := range ifaces {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		name := strings.ToLower(iface.Name)
+		isVirtual := false
+		for _, prefix := range virtualInterfacePrefixes {
+			if strings.HasPrefix(name, prefix) {
+				isVirtual = true
+				break
+			}
+		}
+		if isVirtual {
+			continue
+		}
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, addr := range addrs {
+			ipNet, ok := addr.(*net.IPNet)
+			if !ok {
+				continue
+			}
+			ip4 := ipNet.IP.To4()
+			if ip4 == nil || strings.HasPrefix(ip4.String(), "169.254.") {
+				continue
+			}
+			if isPrivateIPv4(ip4) {
+				return ip4.String()
+			}
+			fallback = append(fallback, ip4.String())
+		}
+	}
+	if len(fallback) > 0 {
+		return fallback[0]
+	}
+	return ""
+}
+
+// isPrivateIPv4 判断是否为 RFC1918 私有地址。
+func isPrivateIPv4(ip net.IP) bool {
+	return ip[0] == 10 ||
+		(ip[0] == 172 && ip[1] >= 16 && ip[1] <= 31) ||
+		(ip[0] == 192 && ip[1] == 168)
+}
+
 // Start 非阻塞启动 HTTP 服务。
 // 规则：
 //   - port <= 0：自动分配随机可用端口（仅内部测试/显式传 0 时）
 //   - port > 0：绑定指定固定端口；若被占用则直接返回错误
 func (s *LaunchServer) Start() error {
-	handler := s.buildHandler(true)
+	// 仅绑定本机时保留 localhost 来源检查；开放局域网后由 API Key 负责鉴权。
+	handler := s.buildHandler(isLoopbackBindHost(s.host))
 
 	preferredPort := s.port
-	ln, port, err := bindLaunchListener(preferredPort)
+	ln, port, err := bindLaunchListener(s.host, preferredPort)
 	if err != nil {
 		return err
 	}
@@ -173,6 +270,9 @@ func (s *LaunchServer) Start() error {
 	} else if auth.Requested() && !auth.Configured() {
 		log.Warn("LaunchServer API 认证配置未生效", logger.F("reason", "api_key is empty"), logger.F("header", auth.Header))
 	}
+	if !isLoopbackBindHost(s.host) && !auth.Active() {
+		log.Warn("LaunchServer 已开放局域网但未启用 API Key", logger.F("host", s.host), logger.F("hint", "建议在 config.yaml 的 launch_server.auth 配置 api_key"))
+	}
 	log.Info("LaunchServer 已启动", logger.F("port", port))
 
 	go func() {
@@ -184,9 +284,10 @@ func (s *LaunchServer) Start() error {
 	return nil
 }
 
-func bindLaunchListener(preferredPort int) (net.Listener, int, error) {
+func bindLaunchListener(host string, preferredPort int) (net.Listener, int, error) {
+	host = normalizeBindHost(host)
 	if preferredPort <= 0 {
-		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		ln, err := net.Listen("tcp", net.JoinHostPort(host, "0"))
 		if err != nil {
 			return nil, 0, fmt.Errorf("自动分配端口失败: %w", err)
 		}
@@ -198,7 +299,7 @@ func bindLaunchListener(preferredPort int) (net.Listener, int, error) {
 		return ln, port, nil
 	}
 
-	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(preferredPort))
+	addr := net.JoinHostPort(host, strconv.Itoa(preferredPort))
 	ln, err := net.Listen("tcp", addr)
 	if err == nil {
 		return ln, preferredPort, nil
@@ -260,13 +361,25 @@ func (s *LaunchServer) Port() int {
 	return s.port
 }
 
+// Host 返回当前监听地址。
+func (s *LaunchServer) Host() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.host
+}
+
+// AdvertiseHost 返回写进 URL 的对外地址；监听通配地址时取首个非回环 IPv4。
+func AdvertiseHost(host string) string {
+	return advertiseHost(host)
+}
+
 // CDPURL 返回对外暴露的固定 CDP 入口地址。
 func (s *LaunchServer) CDPURL() string {
 	port := s.Port()
 	if port <= 0 {
 		return ""
 	}
-	return fmt.Sprintf("http://127.0.0.1:%d", port)
+	return fmt.Sprintf("http://%s:%d", advertiseHost(s.Host()), port)
 }
 
 // ActiveDebugPort 返回当前活动实例的内部调试端口。

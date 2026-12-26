@@ -4,6 +4,7 @@ import (
 	"ant-chrome/backend/internal/browser"
 	"ant-chrome/backend/internal/launchcode"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -115,12 +116,16 @@ func (a *App) BrowserInstanceStartByCodeSilent(code string) (*browser.Profile, e
 
 // GetLaunchServerInfo 返回 LaunchServer 的当前监听信息（Wails 绑定）
 func (a *App) GetLaunchServerInfo() map[string]interface{} {
+	preferredHost := "127.0.0.1"
 	preferredPort := 0
 	authRequested := false
 	authConfigured := false
 	authEnabled := false
 	authHeader := launchcode.DefaultAPIKeyHeader
 	if a.config != nil {
+		if host := strings.TrimSpace(a.config.LaunchServer.Host); host != "" {
+			preferredHost = host
+		}
 		preferredPort = a.config.LaunchServer.Port
 		authRequested = a.config.LaunchServer.Auth.Enabled
 		authConfigured = a.config.LaunchServer.Auth.APIKey != ""
@@ -129,8 +134,10 @@ func (a *App) GetLaunchServerInfo() map[string]interface{} {
 		}
 	}
 
+	actualHost := preferredHost
 	actualPort := 0
 	if a.launchServer != nil {
+		actualHost = a.launchServer.Host()
 		actualPort = a.launchServer.Port()
 		authRequested = a.launchServer.APIAuthRequested()
 		authConfigured = a.launchServer.APIAuthConfigured()
@@ -138,8 +145,11 @@ func (a *App) GetLaunchServerInfo() map[string]interface{} {
 		authHeader = a.launchServer.APIAuthHeader()
 	}
 
+	publicHost := launchcode.AdvertiseHost(actualHost)
 	info := map[string]interface{}{
-		"host":          "127.0.0.1",
+		"host":          publicHost,
+		"bindHost":      actualHost,
+		"preferredHost": preferredHost,
 		"preferredPort": preferredPort,
 		"port":          actualPort,
 		"ready":         actualPort > 0,
@@ -151,8 +161,9 @@ func (a *App) GetLaunchServerInfo() map[string]interface{} {
 		},
 	}
 	if actualPort > 0 {
-		info["baseUrl"] = fmt.Sprintf("http://127.0.0.1:%d", actualPort)
-		info["cdpUrl"] = fmt.Sprintf("http://127.0.0.1:%d", actualPort)
+		baseURL := fmt.Sprintf("http://%s:%d", publicHost, actualPort)
+		info["baseUrl"] = baseURL
+		info["cdpUrl"] = baseURL
 		if a.launchServer != nil {
 			info["activeDebugPort"] = a.launchServer.ActiveDebugPort()
 			activeProfileID, activeProfileName, _ := a.launchServer.ActiveProfile()
