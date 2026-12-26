@@ -420,6 +420,8 @@ Windows 升级或卸载旧版本时，安装器会先将旧安装目录中的 `b
 - Issues：<https://github.com/black-ant/Ant-Browser/issues>
 - 感谢以下社区的支持：<https://linux.do/>
 
+合作赞助：ProxyLane 为多账号浏览器准备的干净住宅代理。98.7% 的 IP 经 Scamalytics 评为低风险，覆盖 195 个国家，流量不过期。优惠码 `ANTBROWSER30` 享 7 折，每个账号可用一次：<https://proxylane.dev/go/ant-gh>
+
 ## License
 
 本项目源代码使用 [PolyForm Noncommercial License 1.0.0](LICENSE)。该许可仅授予非商业用途，商业使用不在许可范围内。第三方依赖和运行时文件按各自许可证执行。

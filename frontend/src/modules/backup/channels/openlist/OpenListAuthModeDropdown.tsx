@@ -78,7 +78,7 @@ export function OpenListAuthModeDropdown({ value, onChange, disabled = false }: 
         {options[selected].label}
         <ChevronDown aria-hidden='true' className={`h-4 w-4 text-[var(--color-text-secondary)] transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
-      <div id={id} role='listbox' aria-label='认证方式' hidden={!open} className='absolute left-0 right-0 top-[calc(100%+0.25rem)] z-50 overflow-hidden rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-elevated)] py-1 shadow-lg'>
+      <div id={id} role='listbox' aria-label='认证方式' hidden={!open} className='absolute left-0 right-0 top-[calc(100%+0.25rem)] z-[60] min-w-full overflow-hidden rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-elevated)] py-1 shadow-lg ring-1 ring-black/5'>
         {options.map((option, index) => <button key={option.value} id={`${id}-${index}`} type='button' role='option' aria-selected={option.value === value} tabIndex={-1} onMouseEnter={() => setActive(index)} onMouseDown={event => event.preventDefault()} onClick={() => choose(index)} className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm text-[var(--color-text-primary)] ${active === index ? 'bg-[var(--color-bg-muted)]' : 'bg-transparent hover:bg-[var(--color-bg-muted)]'} ${option.value === value ? 'font-medium' : ''}`}>
           {option.label}
           {option.value === value && <Check aria-hidden='true' className='h-4 w-4 text-[var(--color-accent)]' />}

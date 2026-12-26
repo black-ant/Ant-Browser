@@ -29,6 +29,7 @@ import {
 import { MieruKernelBanner } from './proxyPool/MieruKernelBanner'
 import { ProxyPoolHeader } from './proxyPool/ProxyPoolHeader'
 import { InstanceProxyChangeLogModal } from './proxyPool/InstanceProxyChangeLogModal'
+import { ProxySponsorBar } from './proxyPool/ProxySponsorBar'
 import { ProxyPoolTableCard } from './proxyPool/ProxyPoolTableCard'
 import { ProxyVirtualGroupMembersModal } from './proxyPool/ProxyVirtualGroupMembersModal'
 import { ProxyPoolCheckSettingsModal } from './proxyPool/ProxyPoolCheckSettingsModal'
@@ -486,6 +487,8 @@ export function ProxyPoolPage() {
         testingAll={testingAll}
         testableCount={filteredList.filter(record => record.proxyConfig !== 'direct://' && !record.isVirtual).length}
       />
+
+      <ProxySponsorBar />
 
       <ProxyPoolTableCard
         allFilteredSelected={allFilteredSelected}
