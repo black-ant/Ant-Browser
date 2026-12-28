@@ -209,10 +209,10 @@ export function ProxyPoolTableCard({
               title={[
                 '订阅中已无此节点（名称/国家都未匹配，或导入时被取消勾选加入忽略名单）',
                 '节点保留、实例绑定不变，订阅里重新出现时自动恢复',
-                record.sourceMissingSince ? `异常自 ${record.sourceMissingSince}` : '',
+                record.sourceMissingSince ? `失效自 ${record.sourceMissingSince}` : '',
               ].filter(Boolean).join('；')}
             >
-              异常
+              已失效
             </span>
           )}
         </div>
@@ -223,7 +223,7 @@ export function ProxyPoolTableCard({
       title: '分组',
       width: '100px',
       sortable: true,
-      render: (value) => value ? <span className="px-1.5 py-0.5 text-xs rounded bg-[var(--color-accent)]/10 text-[var(--color-accent)]">{value}</span> : '-',
+      render: (value) => value ? <span className="px-1.5 py-0.5 text-xs rounded bg-[var(--color-accent)]/10 text-[var(--color-accent)] whitespace-nowrap">{value}</span> : '-',
     },
     {
       key: 'source',
@@ -252,7 +252,7 @@ export function ProxyPoolTableCard({
       render: (_, record) => {
         if (globalCustomDns.trim()) {
           return (
-            <span className="px-1.5 py-0.5 text-xs rounded bg-[var(--color-accent)]/10 text-[var(--color-accent)]"
+            <span className="px-1.5 py-0.5 text-xs rounded bg-[var(--color-accent)]/10 text-[var(--color-accent)] whitespace-nowrap"
               title="全局自定义桥接 DNS，覆盖所有节点">
               自定义
             </span>
@@ -260,7 +260,7 @@ export function ProxyPoolTableCard({
         }
         if (record.dnsServers?.trim()) {
           return (
-            <span className="px-1.5 py-0.5 text-xs rounded bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]"
+            <span className="px-1.5 py-0.5 text-xs rounded bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)] whitespace-nowrap"
               title="节点 DNS 来自订阅或手动填写；订阅刷新会同步">
               节点
             </span>
@@ -495,6 +495,7 @@ export function ProxyPoolTableCard({
       <Table
         columns={columns}
         data={data}
+        tableMinWidth="1640px"
         rowKey="proxyId"
         loading={loading}
         emptyText="暂无代理配置，点击上方按钮添加或导入"

@@ -151,6 +151,7 @@ function ToastItem({ toast: t, onManualDismiss }: { toast: Toast; onManualDismis
   const isCritical = t.type === 'error' || t.type === 'warning'
   const isError = t.type === 'error'
   const toneClass = `toast-${t.type}`
+  const eventAction = t.action?.type === 'event' ? t.action : null
   const titleClass = isError
     ? 'font-bold text-[var(--color-error)]'
     : 'font-semibold text-[var(--color-text-primary)]'
@@ -179,6 +180,18 @@ function ToastItem({ toast: t, onManualDismiss }: { toast: Toast; onManualDismis
           >
             {t.action.label}
           </Link>
+        )}
+        {eventAction && (
+          <button
+            type="button"
+            onClick={() => {
+              startExit(true)
+              window.dispatchEvent(new CustomEvent(eventAction.eventName))
+            }}
+            className="mt-3 inline-flex cursor-pointer items-center rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-bg-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-1"
+          >
+            {eventAction.label}
+          </button>
         )}
       </div>
       <button

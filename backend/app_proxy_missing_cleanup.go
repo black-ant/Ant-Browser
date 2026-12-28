@@ -8,7 +8,7 @@ import (
 	"ant-chrome/backend/internal/logger"
 )
 
-// 异常节点被跳过的原因：仍被实例绑定或虚拟分组引用时不允许自动删除，
+// 已失效节点被跳过的原因：仍被实例绑定或虚拟分组引用时不允许自动删除，
 // 否则实例会变成悬空绑定（只能靠配置快照启动），分组也会静默少成员。
 const (
 	proxyMissingSkipInstance     = "instance"
@@ -16,7 +16,7 @@ const (
 	proxyMissingSkipFetchProxy   = "fetch_proxy"
 )
 
-// ProxyMissingCleanupSkip 清理异常节点时被跳过的行及引用来源。
+// ProxyMissingCleanupSkip 清理已失效节点时被跳过的行及引用来源。
 type ProxyMissingCleanupSkip struct {
 	ProxyId   string `json:"proxyId"`
 	ProxyName string `json:"proxyName"`
@@ -25,17 +25,17 @@ type ProxyMissingCleanupSkip struct {
 	Detail    string `json:"detail"`
 }
 
-// ProxyMissingCleanupResult 一次异常节点清理的统计结果。
+// ProxyMissingCleanupResult 一次已失效节点清理的统计结果。
 type ProxyMissingCleanupResult struct {
 	SourceId  string                    `json:"sourceId"`
-	Scanned   int                       `json:"scanned"`   // 标记异常的行数（按 sourceId 过滤后）
+	Scanned   int                       `json:"scanned"`   // 标记已失效的行数（按 sourceId 过滤后）
 	Deletable int                       `json:"deletable"` // 无任何引用的行数
 	Deleted   int                       `json:"deleted"`   // 实际删除的行数（dryRun 时为 0）
 	Skipped   []ProxyMissingCleanupSkip `json:"skipped"`   // 仍被实例/虚拟分组引用、已跳过的行
 	DryRun    bool                      `json:"dryRun"`
 }
 
-// BrowserProxyCleanupMissing 清理订阅刷新后标记为异常的节点（订阅里已不存在的行）。
+// BrowserProxyCleanupMissing 清理订阅刷新后标记为已失效的节点（订阅里已不存在的行）。
 //
 // 安全边界：只删除没有被任何实例绑定、也没有被任何虚拟分组引用的行。
 // 被引用的行会跳过并返回原因，避免制造悬空绑定或让分组静默少成员。
@@ -62,10 +62,10 @@ func (a *App) BrowserProxyCleanupMissing(sourceId string, dryRun bool) (ProxyMis
 		return result, nil
 	}
 	if err := a.SaveBrowserProxies(remaining); err != nil {
-		return result, fmt.Errorf("清理异常节点失败: %w", err)
+		return result, fmt.Errorf("清理已失效节点失败: %w", err)
 	}
 	result.Deleted = result.Deletable
-	logger.New("ProxySource").Info("订阅异常节点已清理",
+	logger.New("ProxySource").Info("订阅已失效节点已清理",
 		logger.F("source_id", sourceId),
 		logger.F("scanned", result.Scanned),
 		logger.F("deleted", result.Deleted),
@@ -80,7 +80,7 @@ func (a *App) BrowserProxyCleanupMissing(sourceId string, dryRun bool) (ProxyMis
 	return result, nil
 }
 
-// planProxyMissingCleanup 纯函数：按引用情况决定哪些异常行可以删除。
+// planProxyMissingCleanup 纯函数：按引用情况决定哪些已失效行可以删除。
 // 返回保留后的代理池（全部行，含未被选中的源与正常行）与统计结果。
 func planProxyMissingCleanup(
 	pool []BrowserProxy,

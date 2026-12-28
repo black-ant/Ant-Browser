@@ -92,7 +92,8 @@ func (a *App) loadDownloadedUpdate() *downloadedUpdateInfo {
 }
 
 // GetDownloadedAppUpdate 返回本地已下载、待安装的更新包，供重启后继续安装。
-// 更新功能已关闭、版本已安装或安装包已丢失时返回 nil：这几种情况都无需再提示安装。
+// 更新功能已关闭、下载包版本低于当前版本或安装包已丢失时返回 nil。
+// 同版本包保留：允许主动重新下载并安装当前版本（如重装、验证安装流程）。
 func (a *App) GetDownloadedAppUpdate() *AppDownloadedUpdate {
 	if a == nil || a.config == nil || !a.config.Update.IsEnabled() {
 		return nil
@@ -101,7 +102,7 @@ func (a *App) GetDownloadedAppUpdate() *AppDownloadedUpdate {
 	if downloaded == nil {
 		return nil
 	}
-	if comparison, err := compareUpdateVersions(a.appVersion(), downloaded.Version); err != nil || comparison >= 0 {
+	if comparison, err := compareUpdateVersions(a.appVersion(), downloaded.Version); err != nil || comparison > 0 {
 		return nil
 	}
 	installerPath := a.updateDataPath("updates", downloaded.Version, downloaded.AssetName)
@@ -196,14 +197,16 @@ func (a *App) updateAsset(version string, assetKey string, proxyConfig string, p
 		return AppUpdateAsset{}, "", fmt.Errorf("获取更新信息失败: %s", info.Error)
 	}
 	if version == "" {
-		if !info.UpdateAvailable {
+		if !info.OK || info.LatestVersion == "" {
 			return AppUpdateAsset{}, "", fmt.Errorf("当前已是最新版本")
 		}
 		version = info.LatestVersion
-	} else if comparison, compareErr := compareUpdateVersions(info.CurrentVersion, version); compareErr != nil {
+	}
+	// 允许下载安装与当前版本相同的包（重装/验证安装流程），但只允许版本不高于当前版本：
+	// 预览通道的最新预发布版本可能低于当前正式版，这里必须拦住降级。
+	if comparison, compareErr := compareUpdateVersions(info.CurrentVersion, version); compareErr != nil {
 		return AppUpdateAsset{}, "", fmt.Errorf("版本号无效: %s", version)
-	} else if comparison >= 0 {
-		// 预览通道的最新预发布版本可能低于当前正式版，这里必须拦住，避免“更新”成更低版本。
+	} else if comparison > 0 {
 		return AppUpdateAsset{}, "", fmt.Errorf("当前已是最新版本")
 	}
 	asset, ok := info.Assets[assetKey]

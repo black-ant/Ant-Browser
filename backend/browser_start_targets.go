@@ -50,6 +50,7 @@ func buildBrowserLaunchTargets(startURLs []string, defaultStartURLs []string, sk
 type deferredStartTargetsPlan struct {
 	targets []string
 	newTabs bool
+	silent  bool
 }
 
 func deferredStartTargetsWarning(targets []string, err error) string {
@@ -60,7 +61,7 @@ func deferredStartTargetsWarning(targets []string, err error) string {
 	return fmt.Sprintf("浏览器已启动，但 %d 个启动页未能自动打开：%v。可稍后手动打开。", len(normalized), err)
 }
 
-func (a *App) storeDeferredStartTargets(profileId string, targets []string, newTabs bool) {
+func (a *App) storeDeferredStartTargets(profileId string, targets []string, newTabs bool, silent bool) {
 	if a == nil {
 		return
 	}
@@ -73,7 +74,11 @@ func (a *App) storeDeferredStartTargets(profileId string, targets []string, newT
 		delete(a.deferredStartTargets, profileId)
 		return
 	}
-	a.deferredStartTargets[profileId] = deferredStartTargetsPlan{targets: append([]string{}, normalized...), newTabs: newTabs}
+	a.deferredStartTargets[profileId] = deferredStartTargetsPlan{
+		targets: append([]string{}, normalized...),
+		newTabs: newTabs,
+		silent:  silent,
+	}
 }
 
 func (a *App) consumeDeferredStartTargets(profileId string) deferredStartTargetsPlan {
@@ -239,14 +244,20 @@ func (a *App) finalizeDeferredStartTargetsForMonitor(profileId string, debugPort
 		return nil, false
 	}
 
-	if err := openDeferredStartTargets(debugPort, plan); err != nil {
-		warning := deferredStartTargetsWarning(plan.targets, err)
+	var openErr error
+	if plan.silent {
+		openErr = a.openSilentStartWindow(debugPort, plan.targets)
+	} else {
+		openErr = openDeferredStartTargets(debugPort, plan)
+	}
+	if openErr != nil {
+		warning := deferredStartTargetsWarning(plan.targets, openErr)
 		snapshot, changed := a.setProfileRuntimeWarningForMonitor(profileId, debugPort, warning, monitor)
 		logger.New("Browser").Warn("浏览器已就绪，但启动页延后打开失败",
 			logger.F("profile_id", profileId),
 			logger.F("debug_port", debugPort),
 			logger.F("target_count", len(plan.targets)),
-			logger.F("error", err.Error()),
+			logger.F("error", openErr.Error()),
 			logger.F("warning", warning),
 		)
 		return snapshot, changed

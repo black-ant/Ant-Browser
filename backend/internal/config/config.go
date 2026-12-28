@@ -161,6 +161,15 @@ type ProxyCheckConfig struct {
 	RuntimeFailoverEnabled           *bool `yaml:"runtime_failover_enabled,omitempty" json:"runtimeFailoverEnabled,omitempty"`
 	RuntimeFailoverCooldownMinutes   int   `yaml:"runtime_failover_cooldown_minutes" json:"runtimeFailoverCooldownMinutes"`
 	RuntimeFailoverMaxAttempts       int   `yaml:"runtime_failover_max_attempts" json:"runtimeFailoverMaxAttempts"`
+
+	// 后台自动探测：定时测速与虚拟分组健康探测，会持续消耗代理流量。
+	// 默认开启以保留自动故障切换；关闭后不启动后台调度，仅保留手动测速与 IP 健康检测。
+	BackgroundAutoProbeEnabled *bool `yaml:"background_auto_probe_enabled,omitempty" json:"backgroundAutoProbeEnabled,omitempty"`
+}
+
+// IsBackgroundAutoProbeEnabled 未显式配置时默认开启（保留自动故障切换）。
+func (c ProxyCheckConfig) IsBackgroundAutoProbeEnabled() bool {
+	return c.BackgroundAutoProbeEnabled == nil || *c.BackgroundAutoProbeEnabled
 }
 
 // IsVirtualGroupHealthEnabled 未显式配置时默认开启。
@@ -391,6 +400,8 @@ type BrowserProxyVirtualGroup struct {
 	PreferredProxyId string   `yaml:"preferred_proxy_id,omitempty" json:"preferredProxyId,omitempty"`
 	MemberProxyIds   []string `yaml:"member_proxy_ids,omitempty" json:"memberProxyIds,omitempty"`
 	MemberGroupNames []string `yaml:"member_group_names,omitempty" json:"memberGroupNames,omitempty"`
+	// PrewarmTunnelOnLaunch 分组级预热代理隧道开关，默认关闭以免消耗流量。
+	PrewarmTunnelOnLaunch bool `yaml:"prewarm_tunnel_on_launch,omitempty" json:"prewarmTunnelOnLaunch,omitempty"`
 	SortOrder        int      `yaml:"sort_order,omitempty" json:"sortOrder,omitempty"`
 	CreatedAt        string   `yaml:"created_at,omitempty" json:"createdAt,omitempty"`
 	UpdatedAt        string   `yaml:"updated_at,omitempty" json:"updatedAt,omitempty"`

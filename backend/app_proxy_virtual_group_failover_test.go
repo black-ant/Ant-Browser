@@ -2,6 +2,7 @@ package backend
 
 import (
 	"ant-chrome/backend/internal/config"
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -231,5 +232,83 @@ func TestStartBridgeFailureRequiresThresholdBeforeDegrade(t *testing.T) {
 	}
 	if len(states) != 1 || states[0].State != browser.MemberStateDegraded {
 		t.Fatalf("state after second start failure = %#v, want degraded", states)
+	}
+}
+
+// 反查占用某代理的运行中实例，供降级后自动切换使用。
+func TestProfileIDsUsingProxy(t *testing.T) {
+	app := NewApp("")
+	app.bindProfileProxyBridge("profile-1", newProfileProxyBridgeRef("xray", "key-a", "proxy-a", config.BrowserConnectorXray))
+	app.bindProfileProxyBridge("profile-2", newProfileProxyBridgeRef("xray", "key-a2", "PROXY-A", config.BrowserConnectorXray))
+	app.bindProfileProxyBridge("profile-3", newProfileProxyBridgeRef("xray", "key-b", "proxy-b", config.BrowserConnectorXray))
+
+	ids := app.profileIDsUsingProxy("proxy-a")
+	if len(ids) != 2 || ids[0] != "profile-1" || ids[1] != "profile-2" {
+		t.Fatalf("profileIDsUsingProxy(proxy-a) = %v, want [profile-1 profile-2]", ids)
+	}
+	if ids := app.profileIDsUsingProxy("proxy-missing"); len(ids) != 0 {
+		t.Fatalf("未占用代理 = %v, want empty", ids)
+	}
+}
+
+// 降级驱动：探测把成员降级后，运行中的实例自动切到组内其他可用成员。
+func TestDegradedProxyTriggersRunningInstanceFailover(t *testing.T) {
+	app := newVirtualGroupHealthTestApp(t)
+	app.setRuntimeContext(context.Background())
+	testedAt := time.Now().Format(time.RFC3339)
+	group := browser.ProxyVirtualGroup{
+		GroupId:        "vg-degrade-failover",
+		GroupName:      "degrade-failover",
+		Strategy:       browser.ProxyVirtualGroupStrategyRoundRobin,
+		MemberProxyIds: []string{"proxy-a", "proxy-b"},
+	}
+	proxies := []BrowserProxy{
+		{ProxyId: "proxy-a", ProxyName: "A", ProxyConfig: "http://a:8080", LastTestOk: true, LastTestedAt: testedAt, LastLatencyMs: 80, LastTestConnectorType: config.BrowserConnectorXray},
+		{ProxyId: "proxy-b", ProxyName: "B", ProxyConfig: "http://b:8080", LastTestOk: true, LastTestedAt: testedAt, LastLatencyMs: 90, LastTestConnectorType: config.BrowserConnectorXray},
+	}
+	if err := app.browserMgr.ProxyDAO.ReplaceAll(proxies); err != nil {
+		t.Fatalf("seed proxies failed: %v", err)
+	}
+	if err := app.browserMgr.ProxyVirtualGroupDAO.Upsert(group); err != nil {
+		t.Fatalf("seed group failed: %v", err)
+	}
+	app.invalidateVirtualGroupSnapshot()
+
+	// 运行中实例绑定虚拟分组且当前使用 proxy-a。
+	app.browserMgr.Mutex.Lock()
+	app.browserMgr.Profiles["profile-live"] = &BrowserProfile{
+		ProfileId: "profile-live", ProxyMode: browser.ProxyModeFixed, ProxyId: group.GroupId, Running: true,
+	}
+	app.browserMgr.Mutex.Unlock()
+	app.bindProfileProxyBridge("profile-live", newProfileProxyBridgeRef("xray", "key-a", "proxy-a", config.BrowserConnectorXray))
+
+	// 连续两次探测失败 → proxy-a 降级 → 触发运行中实例故障切换。
+	probeOutcome := browser.MemberProbeOutcome{Ok: false, Error: "dial timeout", Engine: "xray", ConnectorType: config.BrowserConnectorXray, At: time.Now()}
+	app.recordVirtualGroupMemberProbe("proxy-a", probeOutcome)
+	app.recordVirtualGroupMemberProbe("proxy-a", probeOutcome)
+
+	// 等待异步故障切换任务尝试完成（冷却/次数允许首次切换）。
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		app.proxyFailoverMu.Lock()
+		attempted := app.proxyFailoverCount["profile-live"] > 0
+		app.proxyFailoverMu.Unlock()
+		if attempted {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	app.proxyFailoverMu.Lock()
+	attempt := app.proxyFailoverCount["profile-live"]
+	app.proxyFailoverMu.Unlock()
+	if attempt == 0 {
+		t.Fatal("降级后未触发运行中实例故障切换")
+	}
+	// 降级成员应被移出候选，不再分配。
+	candidates := app.pickVirtualGroupStartProxies(group, app.getLatestProxies(), "profile-live")
+	for _, candidate := range candidates.ordered {
+		if candidate.ProxyId == "proxy-a" {
+			t.Fatal("降级成员不应再出现在候选列表")
+		}
 	}
 }

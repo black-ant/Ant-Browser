@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	xrayBridgeIdleTTL         = 45 * time.Second
+	xrayBridgeIdleTTL         = 5 * time.Minute
 	xrayBridgeCleanupInterval = 15 * time.Second
 )
 

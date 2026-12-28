@@ -61,13 +61,18 @@ function normalizeAction(value: unknown): Notification['action'] {
   if (!value || typeof value !== 'object') return undefined
 
   const action = value as Record<string, unknown>
-  if (action.type !== 'navigate' || typeof action.label !== 'string' || typeof action.path !== 'string') {
-    return undefined
-  }
-
+  if (typeof action.label !== 'string') return undefined
   const label = action.label.trim()
-  const path = action.path.trim()
-  return label && path ? { type: 'navigate', label, path } : undefined
+  if (!label) return undefined
+  if (action.type === 'navigate' && typeof action.path === 'string') {
+    const path = action.path.trim()
+    return path ? { type: 'navigate', label, path } : undefined
+  }
+  if (action.type === 'event' && typeof action.eventName === 'string') {
+    const eventName = action.eventName.trim()
+    return eventName ? { type: 'event', label, eventName } : undefined
+  }
+  return undefined
 }
 
 function normalizeNotification(value: unknown, index: number): Notification | null {

@@ -30,7 +30,7 @@ function formatRefreshTime(ms: number): string {
 
 // 对齐工作台（独立页面）：订阅改名后的人工核对与合并。
 // 三方核对 = 已对齐（同名沿用旧 ID）/ 未对齐旧节点（可手动配对）/ 订阅新增。
-// 应用 = 配对的旧行吸收新节点（proxyId 不变，实例绑定零操作），未配对旧行保持异常。
+// 应用 = 配对的旧行吸收新节点（proxyId 不变，实例绑定零操作），未配对旧行保持已失效。
 export function ProxySourceAlignPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -168,7 +168,7 @@ export function ProxySourceAlignPage() {
           <div className='flex items-center gap-1.5'>
             <span className='truncate text-xs text-[var(--color-text-primary)]' title={row.oldName}>{row.oldName}</span>
             {row.missing && (
-              <span className='shrink-0 px-1.5 py-0.5 text-[11px] rounded bg-red-500/10 text-red-500'>异常</span>
+              <span className='shrink-0 px-1.5 py-0.5 text-[11px] rounded bg-red-500/10 text-red-500'>已失效</span>
             )}
           </div>
           <div className='truncate text-[11px] text-[var(--color-text-muted)]'>{row.oldEndpoint || '配置缺少端点信息'}</div>
@@ -200,7 +200,7 @@ export function ProxySourceAlignPage() {
               }))
             }}
             options={[
-              { value: '', label: '不合并（保持异常）' },
+              { value: '', label: '不合并（保持已失效）' },
               ...alignment.remainingNew
                 .filter(node => node.poolName === chosen?.poolName || !pairedNewNames.has(node.poolName))
                 .map(node => ({ value: node.poolName, label: node.poolName })),
@@ -221,9 +221,9 @@ export function ProxySourceAlignPage() {
           return <span className='inline-block px-1.5 py-0.5 text-[11px] rounded bg-amber-500/10 text-amber-600'>待合并</span>
         }
         if (row.missing) {
-          return <span className='inline-block px-1.5 py-0.5 text-[11px] rounded bg-red-500/10 text-red-500'>保持异常</span>
+          return <span className='inline-block px-1.5 py-0.5 text-[11px] rounded bg-red-500/10 text-red-500'>保持已失效</span>
         }
-        return <span className='inline-block px-1.5 py-0.5 text-[11px] rounded bg-[var(--color-bg-muted)] text-[var(--color-text-muted)]'>将标记异常</span>
+        return <span className='inline-block px-1.5 py-0.5 text-[11px] rounded bg-[var(--color-bg-muted)] text-[var(--color-text-muted)]'>将标记已失效</span>
       },
     },
   ]
@@ -253,7 +253,7 @@ export function ProxySourceAlignPage() {
         added: addedPreview.length,
         keptMissing,
       })
-      toast.success(`对齐已应用：合并 ${pairCount} 对、新增 ${addedPreview.length} 个、异常保留 ${keptMissing} 个`)
+      toast.success(`对齐已应用：合并 ${pairCount} 对、新增 ${addedPreview.length} 个、失效保留 ${keptMissing} 个`)
     } catch (e: any) {
       toast.error(e?.message || '应用对齐失败')
     } finally {
@@ -310,7 +310,7 @@ export function ProxySourceAlignPage() {
           <div className='space-y-3 p-4'>
             {lastRecord && (
               <p className='text-xs text-[var(--color-text-muted)]'>
-                上次对齐记录：{new Date(lastRecord.at).toLocaleString()} · 对齐 {lastRecord.pairs.length} 对 · 新增 {lastRecord.added} 个 · 异常保留 {lastRecord.keptMissing} 个
+                上次对齐记录：{new Date(lastRecord.at).toLocaleString()} · 对齐 {lastRecord.pairs.length} 对 · 新增 {lastRecord.added} 个 · 失效保留 {lastRecord.keptMissing} 个
               </p>
             )}
             {fetching && <p className='text-sm text-[var(--color-text-muted)]'>正在拉取订阅最新内容…</p>}
@@ -329,7 +329,7 @@ export function ProxySourceAlignPage() {
                   <span>待处理旧节点 {alignment.remainingOld.length}</span>
                   <span>订阅新增 {addedPreview.length}</span>
                   {missingSinceTimes.length === 1 && missingSinceTimes[0] && Number.isFinite(Date.parse(missingSinceTimes[0]))
-                    ? <span>异常自 {formatRefreshTime(Date.parse(missingSinceTimes[0]))}</span>
+                    ? <span>失效自 {formatRefreshTime(Date.parse(missingSinceTimes[0]))}</span>
                     : null}
                 </div>
                 <Table
@@ -354,7 +354,7 @@ export function ProxySourceAlignPage() {
                   </div>
                 )}
                 <p className='text-[11px] text-[var(--color-text-muted)]'>
-                  左列为池内历史节点（固定不变）；右列通过下拉指定对应的订阅最新节点。合并 = 旧节点沿用原 ID、名字与配置更新为新版（实例绑定不动）；未合并旧节点保持异常；确认前不会改动任何数据。
+                  左列为池内历史节点（固定不变）；右列通过下拉指定对应的订阅最新节点。合并 = 旧节点沿用原 ID、名字与配置更新为新版（实例绑定不动）；未合并旧节点保持已失效；确认前不会改动任何数据。
                 </p>
               </>
             )}

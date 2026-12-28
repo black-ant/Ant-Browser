@@ -34,7 +34,7 @@ const (
 	// 虚拟分组健康状态默认参数。
 	DefaultVirtualGroupProbeIntervalMinutes = 5
 	DefaultDegradeFailureThreshold          = 2
-	DefaultRestoreSuccessThreshold          = 2
+	DefaultRestoreSuccessThreshold          = 1
 	DefaultRuntimeFailoverCooldownMinutes   = 10
 	DefaultRuntimeFailoverMaxAttempts       = 3
 	MaxVirtualGroupHealthThreshold          = 5
@@ -450,6 +450,7 @@ func DefaultConfig() *Config {
 			RuntimeFailoverEnabled:           boolPtr(true),
 			RuntimeFailoverCooldownMinutes:   DefaultRuntimeFailoverCooldownMinutes,
 			RuntimeFailoverMaxAttempts:       DefaultRuntimeFailoverMaxAttempts,
+			BackgroundAutoProbeEnabled:       boolPtr(true),
 		},
 		Logging: LoggingConfig{
 			Level:           "info",

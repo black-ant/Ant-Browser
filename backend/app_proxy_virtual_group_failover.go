@@ -2,6 +2,7 @@ package backend
 
 import (
 	"context"
+	"sort"
 	"strings"
 	"time"
 
@@ -86,6 +87,16 @@ func (a *App) handleVirtualGroupProxyFailure(profileID string, proxyID string, t
 			logger.F("failed_proxy_id", proxyID),
 			logger.F("trigger", trigger),
 		)
+		a.recordInstanceProxyChange(browser.InstanceProxyChangeLog{
+			ProfileID:   profileID,
+			GroupID:     group.GroupId,
+			GroupName:   group.GroupName,
+			FromProxyID: proxyID,
+			Kind:        browser.InstanceProxyChangeFailover,
+			Trigger:     trigger,
+			Status:      browser.InstanceProxyChangeFailed,
+			Detail:      "组内没有可切换的健康成员，实例保留在当前代理",
+		})
 		return
 	}
 
@@ -99,6 +110,17 @@ func (a *App) handleVirtualGroupProxyFailure(profileID string, proxyID string, t
 			logger.F("max_attempts", a.runtimeFailoverMaxAttempts()),
 			logger.F("trigger", trigger),
 		)
+		a.recordInstanceProxyChange(browser.InstanceProxyChangeLog{
+			ProfileID:   profileID,
+			GroupID:     group.GroupId,
+			GroupName:   group.GroupName,
+			FromProxyID: proxyID,
+			ToProxyID:   strings.TrimSpace(next.ProxyId),
+			Kind:        browser.InstanceProxyChangeFailover,
+			Trigger:     trigger,
+			Status:      browser.InstanceProxyChangeBlocked,
+			Detail:      "故障切换被冷却或次数上限拦截，实例保留在当前代理",
+		})
 		return
 	}
 
@@ -128,6 +150,17 @@ func (a *App) handleVirtualGroupProxyFailure(profileID string, proxyID string, t
 			logger.F("group_id", group.GroupId),
 			logger.F("error", err.Error()),
 		)
+		a.recordInstanceProxyChange(browser.InstanceProxyChangeLog{
+			ProfileID:   profileID,
+			GroupID:     group.GroupId,
+			GroupName:   group.GroupName,
+			FromProxyID: proxyID,
+			ToProxyID:   requestedProxyID,
+			Kind:        browser.InstanceProxyChangeFailover,
+			Trigger:     trigger,
+			Status:      browser.InstanceProxyChangeFailed,
+			Detail:      "重启实例失败：" + err.Error(),
+		})
 		return
 	}
 
@@ -136,6 +169,16 @@ func (a *App) handleVirtualGroupProxyFailure(profileID string, proxyID string, t
 	if actualProxyID == "" {
 		actualProxyID = requestedProxyID
 	}
+	a.recordInstanceProxyChange(browser.InstanceProxyChangeLog{
+		ProfileID:   profileID,
+		GroupID:     group.GroupId,
+		GroupName:   group.GroupName,
+		FromProxyID: proxyID,
+		ToProxyID:   actualProxyID,
+		Kind:        browser.InstanceProxyChangeFailover,
+		Trigger:     trigger,
+		Status:      browser.InstanceProxyChangeSuccess,
+	})
 	a.emitRuntimeEvent("proxy:virtual-group:failover", map[string]interface{}{
 		"profileId":        profileID,
 		"groupId":          group.GroupId,
@@ -147,6 +190,51 @@ func (a *App) handleVirtualGroupProxyFailure(profileID string, proxyID string, t
 		"attempt":          attempt,
 		"at":               time.Now().Format(time.RFC3339),
 	})
+}
+
+// recordInstanceProxyChange 落库一条实例代理变更记录。记录失败只记日志，不影响切换主流程。
+func (a *App) recordInstanceProxyChange(entry browser.InstanceProxyChangeLog) {
+	if entry.ProfileName == "" {
+		entry.ProfileName = a.profileDisplayName(entry.ProfileID)
+	}
+	a.insertInstanceProxyChange(entry)
+}
+
+// insertInstanceProxyChange 只写库、不访问 browserMgr.Mutex，供已持锁的调用方使用。
+func (a *App) insertInstanceProxyChange(entry browser.InstanceProxyChangeLog) {
+	if a == nil || a.browserMgr == nil || a.browserMgr.InstanceProxyChangeLogDAO == nil {
+		return
+	}
+	entry.At = time.Now().Format(time.RFC3339)
+	entry.Status = browser.NormalizeInstanceProxyChangeStatus(entry.Status)
+	entry.ProfileName = strings.TrimSpace(entry.ProfileName)
+	if entry.ProfileName == "" {
+		entry.ProfileName = entry.ProfileID
+	}
+	if entry.Kind == "" {
+		entry.Kind = browser.InstanceProxyChangeFailover
+	}
+	if err := a.browserMgr.InstanceProxyChangeLogDAO.Insert(entry); err != nil {
+		logger.New("VirtualGroup").Warn("写入实例代理变更记录失败",
+			logger.F("profile_id", entry.ProfileID),
+			logger.F("error", err.Error()),
+		)
+	}
+}
+
+// profileDisplayName 从内存实例表取实例名称，取不到时回退为 ID。
+func (a *App) profileDisplayName(profileID string) string {
+	profileID = strings.TrimSpace(profileID)
+	if a != nil && a.browserMgr != nil {
+		a.browserMgr.Mutex.Lock()
+		if profile := a.browserMgr.Profiles[profileID]; profile != nil && strings.TrimSpace(profile.ProfileName) != "" {
+			name := profile.ProfileName
+			a.browserMgr.Mutex.Unlock()
+			return name
+		}
+		a.browserMgr.Mutex.Unlock()
+	}
+	return profileID
 }
 
 // isProfileRunning 实例当前是否在运行。
@@ -234,6 +322,38 @@ func (a *App) markProxyDegradedInAllGroups(proxyID string, cause error, connecto
 	_, byProxy := a.virtualGroupSnapshotData()
 	for _, group := range byProxy[strings.ToLower(proxyID)] {
 		a.markVirtualGroupMemberDegraded(group, proxyID, cause, connectorType)
+	}
+}
+
+// profileIDsUsingProxy 返回当前桥接绑定到 proxyID 的运行中实例 ID 列表。
+func (a *App) profileIDsUsingProxy(proxyID string) []string {
+	proxyID = strings.ToLower(strings.TrimSpace(proxyID))
+	if a == nil || proxyID == "" {
+		return nil
+	}
+	a.bridgeMu.Lock()
+	defer a.bridgeMu.Unlock()
+	ids := make([]string, 0)
+	for profileID, ref := range a.profileBridgeRefs {
+		if strings.EqualFold(strings.TrimSpace(ref.ProxyID), proxyID) {
+			ids = append(ids, profileID)
+		}
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+// scheduleDegradedProxyFailover 在成员被判定降级后，为所有正在使用该代理的运行中实例调度故障切换。
+// 包含定时探测达阈值降级与手动测速强信号降级；与桥接死亡切换共用 handleVirtualGroupProxyFailure
+// 的冷却/次数保护，避免探测抖动引发实例反复重启。
+func (a *App) scheduleDegradedProxyFailover(proxyID string, trigger string, cause error, connectorType string) {
+	proxyID = strings.TrimSpace(proxyID)
+	if proxyID == "" || a == nil || a.config == nil || !a.config.ProxyCheck.IsRuntimeFailoverEnabled() {
+		return
+	}
+	connectorType = a.normalizeMemberStateConnectorType(connectorType)
+	for _, profileID := range a.profileIDsUsingProxy(proxyID) {
+		a.scheduleVirtualGroupProxyFailure(profileID, proxyID, trigger, cause, connectorType)
 	}
 }
 

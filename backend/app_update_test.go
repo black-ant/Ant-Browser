@@ -130,6 +130,36 @@ func TestFetchAppUpdateInfoParsesManifestAssets(t *testing.T) {
 	}
 }
 
+// 同版本重装：已是最新时仍解析出资产供下载，但 UpdateAvailable 保持 false，不点亮红点。
+func TestFetchAppUpdateInfoSameVersionKeepsAssetsWithoutUpdateAvailable(t *testing.T) {
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(request.URL.Path, "/manifest") {
+			_, _ = writer.Write([]byte(`{"version":"1.9.6","assets":{"windows-amd64":{"name":"setup.exe","sha256":"abc123"}}}`))
+			return
+		}
+		base := strings.TrimSuffix(server.URL, "/")
+		_, _ = writer.Write([]byte(fmt.Sprintf(
+			`[{"tag_name":"v1.9.6","html_url":"https://example.com/release","prerelease":false,"assets":[{"name":"setup.exe","browser_download_url":"%s/setup.exe"},{"name":"update-manifest.json","browser_download_url":"%s/manifest"}]}]`,
+			base, base,
+		)))
+	}))
+	defer server.Close()
+
+	info := fetchAppUpdateInfo(context.Background(), "1.9.6", server.URL, server.Client())
+	if !info.OK || info.UpdateAvailable {
+		t.Fatalf("同版本应保持 OK 且 UpdateAvailable=false，got %+v", info)
+	}
+	if info.LatestVersion != "1.9.6" {
+		t.Fatalf("latestVersion = %q, want 1.9.6", info.LatestVersion)
+	}
+	asset, ok := info.Assets["windows-amd64"]
+	if !ok || asset.SHA256 != "abc123" || !strings.HasSuffix(asset.URL, "/setup.exe") {
+		t.Fatalf("同版本仍应解析出资产，got %+v", asset)
+	}
+}
+
 // 预览通道：从 Release 列表里挑带 prerelease 标记的版本，并同样读取更新清单。
 func TestFetchAppUpdateInfoPreviewChannelPicksPrerelease(t *testing.T) {
 	var server *httptest.Server
@@ -598,9 +628,10 @@ func TestDownloadedUpdateRecoveredAfterRestart(t *testing.T) {
 	}
 }
 
-// 版本已安装或安装包丢失时，不应再提示已下载。
+// 同版本可重装，但版本低于当前版本或安装包丢失时，不应再提示已下载。
 func TestDownloadedUpdateIgnoredWhenUnusable(t *testing.T) {
 	app := newUpdateTestApp(t, "")
+	// 同版本（当前 1.9.6）允许重装，应能识别已下载包。
 	if err := app.saveDownloadedUpdate(downloadedUpdateInfo{Version: "1.9.6", AssetName: "setup.exe"}); err != nil {
 		t.Fatalf("save downloaded update failed: %v", err)
 	}
@@ -611,8 +642,16 @@ func TestDownloadedUpdateIgnoredWhenUnusable(t *testing.T) {
 	if err := os.WriteFile(installerPath, []byte("installer"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if got := app.GetDownloadedAppUpdate(); got == nil || got.Version != "1.9.6" {
+		t.Fatalf("同版本已下载包应可识别，got %+v", got)
+	}
+
+	// 低于当前版本的包视为过期，应忽略。
+	if err := app.saveDownloadedUpdate(downloadedUpdateInfo{Version: "1.9.5", AssetName: "setup.exe"}); err != nil {
+		t.Fatalf("save downloaded update failed: %v", err)
+	}
 	if got := app.GetDownloadedAppUpdate(); got != nil {
-		t.Fatalf("同版本已下载包应被忽略: %+v", got)
+		t.Fatalf("低于当前版本的已下载包应被忽略: %+v", got)
 	}
 
 	if err := app.saveDownloadedUpdate(downloadedUpdateInfo{Version: "1.9.8", AssetName: "setup.exe"}); err != nil {

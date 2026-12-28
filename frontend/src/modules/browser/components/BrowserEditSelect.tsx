@@ -159,7 +159,7 @@ export function BrowserEditSelect({ label, value, options, onChange, className =
         role="listbox"
         aria-label={label}
         hidden={!open}
-        className="absolute left-0 right-0 top-[calc(100%+0.25rem)] z-50 max-h-64 overflow-y-auto rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-elevated)] py-1 shadow-lg"
+        className="absolute left-0 right-0 top-[calc(100%+0.25rem)] z-[60] max-h-64 min-w-full overflow-y-auto rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-elevated)] py-1 shadow-lg ring-1 ring-black/5"
       >
         {entries.map((entry, index) => {
           const { option, depth } = entry

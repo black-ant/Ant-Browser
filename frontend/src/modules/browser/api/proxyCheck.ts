@@ -10,6 +10,7 @@ export function createDefaultProxyCheckSettings(): ProxyCheckSettings {
     speedTargetId: '',
     ipHealthTargetId: '',
     targets: [],
+    backgroundAutoProbeEnabled: true,
   }
 }
 

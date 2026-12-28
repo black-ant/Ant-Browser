@@ -1,4 +1,5 @@
 const { normalizeTimeout, sleep, closeBrowserConnection, buildConnectEndpoints, requestJSON } = require('./runner_shared.cjs');
+const { installSilentPatches, isSilentConnection } = require('./runner_silent.cjs');
 
 // 浏览器接入网关：把「调 Launch API 起实例」和「connectOverCDP 接管」这两步
 // 收敛到一处，供 script 任务和常驻 page session 共用。
@@ -22,6 +23,7 @@ const LAUNCH_BODY_KEYS = [
   'launchArgs',
   'startUrls',
   'skipDefaultStartUrls',
+  'background',
 ];
 
 function buildLaunchRequestBody(defaultSelector, options) {
@@ -115,10 +117,15 @@ function createBrowserGateway(payload, chromium, options = {}) {
           connectedBrowsers.add(browser);
           const context = browser.contexts()[0] || null;
           const page = context && context.pages().length > 0 ? context.pages()[0] : null;
+          const background = isSilentConnection(session, normalizedOptions);
+          if (background) {
+            installSilentPatches(browser, context);
+          }
           return {
             browser,
             context,
             page,
+            background,
             session: {
               ...session,
               cdpUrl: endpoint,
@@ -155,6 +162,10 @@ function createBrowserGateway(payload, chromium, options = {}) {
       (typeof browser.newContext === 'function' ? await browser.newContext() : null);
     if (!context) {
       throw new Error('browser context is unavailable');
+    }
+
+    if (isSilentConnection(connection.session, connection)) {
+      installSilentPatches(browser, context);
     }
 
     return {

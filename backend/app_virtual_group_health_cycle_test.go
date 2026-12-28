@@ -113,22 +113,14 @@ func TestVirtualGroupHealthFullCycle(t *testing.T) {
 		t.Fatalf("聚合 = %#v, want degraded=1 healthy=0", health[0])
 	}
 
-	// 4. 备节点连续成功两次后升为健康。
-	probeMember(app, "proxy-b", true)
+	// 4. 备节点一次成功即升为健康。
 	probeMember(app, "proxy-b", true)
 
-	// 5. 原节点恢复：第一次进入恢复观察，仍不参与轮询。
-	probeMember(app, "proxy-a", true)
-	recovering := currentStartMember(t, app, group)
-	if recovering.empty() || recovering.ordered[0].ProxyId != "proxy-b" {
-		t.Fatalf("恢复观察期首选 = %#v, want proxy-b", recovering.ordered)
-	}
-
-	// 6. 第二次成功：升为健康并回切偏好节点。
+	// 5. 原节点一次成功即恢复健康，重新进入候选池（不经过 recovering 观察态）。
 	probeMember(app, "proxy-a", true)
 	restored := currentStartMember(t, app, group)
 	if restored.empty() || restored.ordered[0].ProxyId != "proxy-a" {
-		t.Fatalf("恢复后首选 = %#v, want proxy-a（回切偏好）", restored.ordered)
+		t.Fatalf("一次成功恢复后首选 = %#v, want proxy-a（sticky 偏好节点）", restored.ordered)
 	}
 
 	finalHealth := app.BrowserProxyVirtualGroupHealthList()

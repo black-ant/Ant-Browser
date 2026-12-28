@@ -61,7 +61,7 @@ func (a *App) resolveDynamicBrowserStartProxy(profileID string, profile *Browser
 		if latestGroup, found := a.findProxyVirtualGroup(groupName); found {
 			virtualGroup = browser.ResolveProxyVirtualGroup(latestGroup, proxies)
 		}
-		orderedCandidates, memberOrder = a.orderVirtualProxyCandidates(virtualGroupKey, virtualGroup, candidates, proxies)
+		orderedCandidates, memberOrder = a.orderVirtualProxyCandidates(virtualGroupKey, virtualGroup, candidates, proxies, profileID)
 		if browser.NormalizeProxyVirtualGroupStrategy(virtualGroup.Strategy) == browser.ProxyVirtualGroupStrategySticky {
 			selectionMode = "virtual_sticky"
 		} else {

@@ -18,7 +18,7 @@ interface UseProxySourceRefreshOptions {
 
 // 刷新逻辑统一收敛在后端 BrowserProxyRefreshSource：
 // 定时调度（app_proxy_source_refresh_scheduler.go）与前端按钮走同一条链路，
-// 保证“名称 → 同国家 → 标记异常”的匹配语义只有一份实现。
+// 保证“名称 → 同国家 → 标记已失效”的匹配语义只有一份实现。
 // 前端定时器只是页面打开期间的兜底巡检，判定口径与后端调度器一致（行级开关 + 行级间隔）。
 export function useProxySourceRefresh({
   proxies,
@@ -52,7 +52,7 @@ export function useProxySourceRefresh({
       `${result?.added ?? 0} 个新增`,
     ]
     if ((result?.markedMissing ?? 0) > 0) {
-      parts.push(`${result.markedMissing} 个已标记异常`)
+      parts.push(`${result.markedMissing} 个已标记已失效`)
     }
     return parts.join('，')
   }

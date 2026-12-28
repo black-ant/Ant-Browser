@@ -27,8 +27,8 @@ interface ProxySourceAbnormalModalProps {
   onApplied: () => void | Promise<void>
 }
 
-// 异常节点详情与对齐（独立弹窗）：
-// 左右对应表格——左列历史异常节点（固定），右列通过下拉指定对应的订阅最新节点；
+// 已失效节点详情与对齐（独立弹窗）：
+// 左右对应表格——左列历史已失效节点（固定），右列通过下拉指定对应的订阅最新节点；
 // 展示后端刷新自动对齐记录与手动对齐记录；应用 = 配对旧行吸收新节点（旧 ID 保留，实例绑定不动）。
 export function ProxySourceAbnormalModal({
   open,
@@ -146,7 +146,7 @@ export function ProxySourceAbnormalModal({
               }))
             }}
             options={[
-              { value: '', label: '不合并（保持异常）' },
+              { value: '', label: '不合并（保持已失效）' },
               ...subNodes
                 .filter(node => node.poolName === chosen?.poolName || !pairedNewNames.has(node.poolName))
                 .map(node => ({ value: node.poolName, label: node.poolName })),
@@ -163,7 +163,7 @@ export function ProxySourceAbnormalModal({
         if (row.sub) {
           return <span className='inline-block px-1.5 py-0.5 text-[11px] rounded bg-amber-500/10 text-amber-600'>待合并</span>
         }
-        return <span className='inline-block px-1.5 py-0.5 text-[11px] rounded bg-red-500/10 text-red-500'>保持异常</span>
+        return <span className='inline-block px-1.5 py-0.5 text-[11px] rounded bg-red-500/10 text-red-500'>保持已失效</span>
       },
     },
   ]
@@ -187,7 +187,7 @@ export function ProxySourceAbnormalModal({
         added: addedPreview.length,
         keptMissing,
       })
-      toast.success(`对齐已应用：合并 ${pairCount} 对、新增 ${addedPreview.length} 个、异常保留 ${keptMissing} 个`)
+      toast.success(`对齐已应用：合并 ${pairCount} 对、新增 ${addedPreview.length} 个、失效保留 ${keptMissing} 个`)
       await onApplied()
       onClose()
     } catch (e: any) {
@@ -201,7 +201,7 @@ export function ProxySourceAbnormalModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={`异常节点详情与对齐 — ${source.sourceUrl ? source.sourceUrl.replace(/^https?:\/\//, '').split('/')[0] : source.sourceId}`}
+      title={`已失效节点详情与对齐 — ${source.sourceUrl ? source.sourceUrl.replace(/^https?:\/\//, '').split('/')[0] : source.sourceId}`}
       width="900px"
       footer={
         <>
@@ -226,18 +226,18 @@ export function ProxySourceAbnormalModal({
           <div className='text-xs text-[var(--color-text-muted)] space-y-0.5'>
             {autoRecords.map(record => (
               <p key={record.at}>
-                刷新自动对齐 {new Date(record.at).toLocaleString()} · 对齐 {record.pairs?.length || 0} 对 · 新增 {record.added} 个 · 异常保留 {record.keptMissing} 个
+                刷新自动对齐 {new Date(record.at).toLocaleString()} · 对齐 {record.pairs?.length || 0} 对 · 新增 {record.added} 个 · 失效保留 {record.keptMissing} 个
               </p>
             ))}
           </div>
         )}
         {manualRecord && manualRecord.pairs.length > 0 && (
           <p className='text-xs text-[var(--color-text-muted)]'>
-            手动对齐 {new Date(manualRecord.at).toLocaleString()} · 对齐 {manualRecord.pairs.length} 对 · 新增 {manualRecord.added} 个 · 异常保留 {manualRecord.keptMissing} 个
+            手动对齐 {new Date(manualRecord.at).toLocaleString()} · 对齐 {manualRecord.pairs.length} 对 · 新增 {manualRecord.added} 个 · 失效保留 {manualRecord.keptMissing} 个
           </p>
         )}
         <div className='flex items-center gap-3 text-xs text-[var(--color-text-muted)]'>
-          <span>异常节点 {abnormalRows.length}</span>
+          <span>已失效节点 {abnormalRows.length}</span>
           <span>待合并 {pairCount}</span>
           <span>订阅新增 {addedPreview.length}</span>
         </div>
@@ -261,7 +261,7 @@ export function ProxySourceAbnormalModal({
                 tableMinWidth='720px'
               />
             ) : (
-              <p className='text-sm text-[var(--color-text-muted)]'>当前没有异常节点。</p>
+              <p className='text-sm text-[var(--color-text-muted)]'>当前没有已失效节点。</p>
             )}
             {addedPreview.length > 0 && (
               <div className='space-y-1'>
@@ -277,7 +277,7 @@ export function ProxySourceAbnormalModal({
               </div>
             )}
             <p className='text-[11px] text-[var(--color-text-muted)]'>
-              左列为池内历史异常节点（固定不变）；右列通过下拉指定对应的订阅最新节点。应用 = 配对的旧节点沿用原 ID、名字与配置更新为新版（实例绑定不动）；未配对旧节点保持异常；确认前不会改动任何数据。已对齐的节点不会出现在此表。
+              左列为池内历史已失效节点（固定不变）；右列通过下拉指定对应的订阅最新节点。应用 = 配对的旧节点沿用原 ID、名字与配置更新为新版（实例绑定不动）；未配对旧节点保持已失效；确认前不会改动任何数据。已对齐的节点不会出现在此表。
             </p>
           </>
         )}

@@ -21,6 +21,7 @@ type browserStartInput struct {
 	TemporaryProxyID      string
 	TemporaryProxyConfig  string
 	RejectExistingRuntime bool
+	Silent                bool
 }
 
 type browserStartPlan struct {
@@ -31,7 +32,10 @@ type browserStartPlan struct {
 
 	deferredStartTargets []string
 	deferredStartNewTabs bool
+	silent               bool
 	effectiveProxy       string
+	prewarmGroupName     string // 实例绑定代理所属实体分组名（用于分组级预热判断）
+	prewarmVirtualGroupID string // 实例绑定的虚拟分组 ID（用于分组级预热判断）
 	acquiredProxyBridge  profileProxyBridgeRef
 	releaseProxyBridge   bool
 	extensionPaths       []string
@@ -151,13 +155,30 @@ func (a *App) prepareBrowserStartPlan(input browserStartInput, profile *BrowserP
 	fingerprintExpectedArgs := combineFingerprintExpectedArgs(fingerprintLaunchArgs, sanitizedProfileLaunchArgs, sanitizedExtraLaunchArgs)
 	defaultStartURLs := a.resolveFingerprintCheckStartURLsForExpectedArgsAndProfile(profile.ProfileId, fingerprintExpectedArgs, profile, mergeStartURLs(browserDefaultStartURLs(a.config), bookmarkStartURLs(bookmarks)))
 	startURLs := a.resolveFingerprintCheckStartURLsForExpectedArgsAndProfile(profile.ProfileId, fingerprintExpectedArgs, profile, input.StartURLs)
-	launchTargets, deferredStartTargets, deferredStartNewTabs := buildBrowserLaunchTargets(
-		startURLs,
-		defaultStartURLs,
-		input.SkipDefaultStartURLs,
-		restoreLastSession,
-		browserLightStartEnabled(a.config),
+	var (
+		launchTargets        []string
+		deferredStartTargets []string
+		deferredStartNewTabs bool
 	)
+	if input.Silent {
+		// 静默启动：命令行不带任何启动 URL，窗口由内部扩展在调试就绪后原子地最小化创建。
+		deferredStartTargets = normalizeNonEmptyStrings(resolveConfiguredStartTargets(startURLs, defaultStartURLs, input.SkipDefaultStartURLs))
+		if len(deferredStartTargets) == 0 {
+			deferredStartTargets = []string{"about:blank"}
+		}
+		restoreLastSession = false
+		sanitizedProfileLaunchArgs = filterSilentVisibleLaunchArgs(sanitizedProfileLaunchArgs)
+		sanitizedExtraLaunchArgs = filterSilentVisibleLaunchArgs(sanitizedExtraLaunchArgs)
+		fingerprintLaunchArgs = filterSilentVisibleLaunchArgs(fingerprintLaunchArgs)
+	} else {
+		launchTargets, deferredStartTargets, deferredStartNewTabs = buildBrowserLaunchTargets(
+			startURLs,
+			defaultStartURLs,
+			input.SkipDefaultStartURLs,
+			restoreLastSession,
+			browserLightStartEnabled(a.config),
+		)
+	}
 
 	assignedDebugPort, err := nextAvailablePort()
 	if err != nil {
@@ -178,6 +199,10 @@ func (a *App) prepareBrowserStartPlan(input browserStartInput, profile *BrowserP
 	// 不写 Chrome 的 Secure Preferences，宿主机与其他实例都不受影响。
 	extensionPaths := a.browserMgr.ProfileExtensionLoadPaths(profile)
 	instanceArgs := buildBrowserLaunchArgs(userDataDir, assignedDebugPort, effectiveProxy, fingerprintLaunchArgs, sanitizedProfileLaunchArgs, sanitizedExtraLaunchArgs, extensionPaths, launchTargets, restoreLastSession)
+	if input.Silent {
+		// 启动阶段不创建任何可见窗口：不追加启动 URL，并追加 --no-startup-window。
+		instanceArgs = append(instanceArgs, "--no-startup-window")
+	}
 	extensionWarning := ""
 
 	return &browserStartPlan{
@@ -187,7 +212,10 @@ func (a *App) prepareBrowserStartPlan(input browserStartInput, profile *BrowserP
 		args:                 instanceArgs,
 		deferredStartTargets: deferredStartTargets,
 		deferredStartNewTabs: deferredStartNewTabs,
+		silent:               input.Silent,
 		effectiveProxy:       effectiveProxy,
+		prewarmGroupName:     a.resolvePrewarmGroupName(profile),
+		prewarmVirtualGroupID: a.resolvePrewarmVirtualGroupID(profile),
 		acquiredProxyBridge:  acquiredProxyBridge,
 		releaseProxyBridge:   releaseProxyBridge,
 		extensionPaths:       extensionPaths,
