@@ -145,6 +145,8 @@ func (a *App) startBrowserProfileWithPlan(input browserStartInput, plan *browser
 				logger.F("args", strings.Join(plan.args, " ")),
 			)
 			a.emitBrowserInstanceStarted(profile, false)
+			// 仅实例所属分组开启「预热代理隧道」时才异步预连接，默认关闭、不消耗流量。
+			go a.prewarmEffectiveProxy(plan.effectiveProxy, input.ProfileID, plan.prewarmGroupName, plan.prewarmVirtualGroupID)
 
 			cleanup := memoryLimitCleanup
 			memoryLimitCleanup = nil

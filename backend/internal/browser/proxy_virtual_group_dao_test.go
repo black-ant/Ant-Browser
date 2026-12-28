@@ -68,7 +68,8 @@ func TestSQLiteProxyVirtualGroupDAOHandlesNullJSON(t *testing.T) {
 			member_group_names TEXT,
 			sort_order INTEGER,
 			created_at TEXT,
-			updated_at TEXT
+			updated_at TEXT,
+			prewarm_tunnel_on_launch INTEGER NOT NULL DEFAULT 0
 		)`); err != nil {
 		t.Fatalf("create nullable virtual groups table failed: %v", err)
 	}

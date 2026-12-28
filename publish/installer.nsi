@@ -27,7 +27,7 @@ Unicode True
 !include "FileFunc.nsh"
 
 !macro WriteCloseProcessScript HANDLE
-  FileWrite ${HANDLE} "param([string]$$InstallDir, [string]$$ExcludePath, [string]$$ResultFile, [int]$$WaitMs)$\r$\n"
+  FileWrite ${HANDLE} "param([string]$$InstallDir, [string]$$ExcludePath, [string]$$ResultFile, [int]$$WaitMs, [switch]$$ForceKill)$\r$\n"
   FileWrite ${HANDLE} "$$ErrorActionPreference = 'SilentlyContinue'$\r$\n"
   FileWrite ${HANDLE} "function Write-Result([string]$$Text) {$\r$\n"
   FileWrite ${HANDLE} "  if (-not [string]::IsNullOrWhiteSpace($$ResultFile)) { [System.IO.File]::WriteAllText($$ResultFile, $$Text, [System.Text.Encoding]::ASCII) }$\r$\n"
@@ -61,12 +61,36 @@ Unicode True
   FileWrite ${HANDLE} "  Start-Sleep -Milliseconds 400$\r$\n"
   FileWrite ${HANDLE} "  $$waited += 400$\r$\n"
   FileWrite ${HANDLE} "}$\r$\n"
-  FileWrite ${HANDLE} "$$lines = @()$\r$\n"
-  FileWrite ${HANDLE} "foreach ($$proc in $$left) {$\r$\n"
-  FileWrite ${HANDLE} "  $$lines += ($$proc.Name + ' (PID ' + $$proc.ProcessId + ')')$\r$\n"
+  FileWrite ${HANDLE} "if ($$ForceKill) {$\r$\n"
+  FileWrite ${HANDLE} "  foreach ($$proc in $$left) { Stop-Process -Id $$proc.ProcessId -Force -ErrorAction SilentlyContinue }$\r$\n"
+  FileWrite ${HANDLE} "  $$waited = 0$\r$\n"
+  FileWrite ${HANDLE} "  while ($$true) {$\r$\n"
+  FileWrite ${HANDLE} "    Start-Sleep -Milliseconds 400$\r$\n"
+  FileWrite ${HANDLE} "    $$left = @(Get-AntBrowserProcesses)$\r$\n"
+  FileWrite ${HANDLE} "    if (-not $$left -or $$left.Count -eq 0) { exit 0 }$\r$\n"
+  FileWrite ${HANDLE} "    $$waited += 400$\r$\n"
+  FileWrite ${HANDLE} "    if ($$waited -ge 4000) { break }$\r$\n"
+  FileWrite ${HANDLE} "  }$\r$\n"
   FileWrite ${HANDLE} "}$\r$\n"
-  FileWrite ${HANDLE} "Write-Result ($$lines -join '; ')$\r$\n"
+  FileWrite ${HANDLE} "$$names = @($$left | Group-Object -Property Name | ForEach-Object { $$_.Name + ' x' + $$_.Count })$\r$\n"
+  FileWrite ${HANDLE} "Write-Result ($$names -join ', ')$\r$\n"
   FileWrite ${HANDLE} "exit 1$\r$\n"
+!macroend
+
+; 强制结束安装目录中的运行进程（$2 接收退出码，0 表示已清空）
+!macro ForceCloseInstalledProcesses EXCLUDE
+  GetTempFileName $0
+  Delete $0
+  StrCpy $0 "$0.ps1"
+  FileOpen $1 $0 w
+  !insertmacro WriteCloseProcessScript $1
+  FileClose $1
+  GetTempFileName $3
+  Delete $3
+  DetailPrint "正在强制结束安装目录中的运行进程: $INSTDIR"
+  ExecWait '"${POWERSHELL_EXE}" -NoProfile -ExecutionPolicy Bypass -File "$0" -InstallDir "$INSTDIR" -ExcludePath "${EXCLUDE}" -ResultFile "$3" -WaitMs 4000 -ForceKill' $2
+  Delete $0
+  Delete $3
 !macroend
 
 ; 读取残留进程检测结果到 $9（$3 为结果文件路径）
@@ -113,7 +137,15 @@ retry_powershell:
     StrCpy $9 "（未能获取进程详情）"
   ${EndIf}
   IfSilent silent_install_abort
-  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "检测到安装目录中仍有运行进程：$\r$\n$9$\r$\n$\r$\n目录：$INSTDIR$\r$\n$\r$\n请先从窗口或托盘菜单正常退出上述进程，再点击“重试”重新检查；点击“取消”将终止本次安装。" IDRETRY retry_powershell IDCANCEL install_abort
+  MessageBox MB_YESNOCANCEL|MB_ICONEXCLAMATION "检测到安装目录中仍有运行进程：$9$\r$\n$\r$\n点击“是”强制结束这些进程并继续安装（可能丢失未保存的数据）；点击“否”手动退出后重新检查；点击“取消”终止本次安装。" IDYES force_install IDNO retry_powershell
+  Goto install_abort
+
+force_install:
+  !insertmacro ForceCloseInstalledProcesses "$EXEPATH"
+  ${If} $2 == 0
+    Goto done
+  ${EndIf}
+  MessageBox MB_RETRYCANCEL|MB_ICONSTOP "强制结束后仍有进程无法退出，请手动关闭后重试。" IDRETRY retry_powershell IDCANCEL install_abort
 
 silent_install_abort:
   Abort "安装已取消：安装目录中仍有运行进程（$9）。"
@@ -159,7 +191,15 @@ retry_powershell:
     StrCpy $9 "（未能获取进程详情）"
   ${EndIf}
   IfSilent silent_uninstall_abort
-  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "检测到安装目录中仍有运行进程：$\r$\n$9$\r$\n$\r$\n目录：$INSTDIR$\r$\n$\r$\n请先从窗口或托盘菜单正常退出上述进程，再点击“重试”重新检查；点击“取消”将终止本次卸载。" IDRETRY retry_powershell IDCANCEL uninstall_abort
+  MessageBox MB_YESNOCANCEL|MB_ICONEXCLAMATION "检测到安装目录中仍有运行进程：$9$\r$\n$\r$\n点击“是”强制结束这些进程并继续卸载（可能丢失未保存的数据）；点击“否”手动退出后重新检查；点击“取消”终止本次卸载。" IDYES force_uninstall IDNO retry_powershell
+  Goto uninstall_abort
+
+force_uninstall:
+  !insertmacro ForceCloseInstalledProcesses "$INSTDIR\Uninstall.exe;$EXEPATH"
+  ${If} $2 == 0
+    Goto done
+  ${EndIf}
+  MessageBox MB_RETRYCANCEL|MB_ICONSTOP "强制结束后仍有进程无法退出，请手动关闭后重试。" IDRETRY retry_powershell IDCANCEL uninstall_abort
 
 silent_uninstall_abort:
   Abort "卸载已取消：安装目录中仍有运行进程（$9）。"

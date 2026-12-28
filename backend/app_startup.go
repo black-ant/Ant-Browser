@@ -297,6 +297,12 @@ func (a *App) ensureSpeedScheduler() {
 	if a == nil || a.config == nil || a.browserMgr == nil || a.browserMgr.ProxyDAO == nil {
 		return
 	}
+	// 后台自动探测关闭时停掉调度器，避免定时测速与虚拟分组探测继续消耗代理流量。
+	// 手动测速 / IP 健康检测不经过调度器，仍可正常使用。
+	if !a.config.ProxyCheck.IsBackgroundAutoProbeEnabled() {
+		a.stopSpeedScheduler()
+		return
+	}
 	interval, failureRetry, schedulerConcurrency := a.proxySpeedSchedule()
 	if a.speedScheduler == nil {
 		a.speedScheduler = browser.NewProxySpeedSchedulerWithRetry(

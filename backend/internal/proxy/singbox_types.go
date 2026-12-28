@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	singBoxBridgeIdleTTL         = 45 * time.Second
+	singBoxBridgeIdleTTL         = 5 * time.Minute
 	singBoxBridgeCleanupInterval = 15 * time.Second
 )
 

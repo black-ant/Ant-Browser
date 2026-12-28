@@ -425,6 +425,17 @@ var migrations = []migration{
 			)`,
 		},
 	},
+	{
+		version: 36,
+		desc:    "分组级预热代理隧道配置（虚拟分组与实体分组）",
+		stmts: []string{
+			`ALTER TABLE browser_proxy_virtual_groups ADD COLUMN prewarm_tunnel_on_launch INTEGER NOT NULL DEFAULT 0`,
+			`CREATE TABLE IF NOT EXISTS browser_group_prewarm_config (
+				group_name               TEXT PRIMARY KEY COLLATE NOCASE,
+				prewarm_tunnel_on_launch INTEGER NOT NULL DEFAULT 0
+			)`,
+		},
+	},
 	// ── 新版本在此追加，格式：
 	// {
 	//     version: 4,

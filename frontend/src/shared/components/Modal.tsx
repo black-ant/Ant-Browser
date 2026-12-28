@@ -14,6 +14,8 @@ interface ModalProps {
   footer?: ReactNode
   width?: string
   closable?: boolean
+  /** 自定义内容区类名，用于沉浸式弹窗（如全幅头图） */
+  contentClassName?: string
 }
 
 export function Modal({
@@ -24,6 +26,7 @@ export function Modal({
   footer,
   width = '500px',
   closable = true,
+  contentClassName = 'px-6 py-4 overflow-y-auto flex-1 min-h-0',
 }: ModalProps) {
   const [mounted, setMounted] = useState(open)
   const [closing, setClosing] = useState(false)
@@ -82,7 +85,7 @@ export function Modal({
           </div>
         )}
 
-        <div className="px-6 py-4 overflow-y-auto flex-1 min-h-0">
+        <div className={contentClassName}>
           {children}
         </div>
 

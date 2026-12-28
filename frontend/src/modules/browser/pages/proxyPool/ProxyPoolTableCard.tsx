@@ -223,7 +223,7 @@ export function ProxyPoolTableCard({
       title: '分组',
       width: '100px',
       sortable: true,
-      render: (value) => value ? <span className="px-1.5 py-0.5 text-xs rounded bg-[var(--color-accent)]/10 text-[var(--color-accent)]">{value}</span> : '-',
+      render: (value) => value ? <span className="px-1.5 py-0.5 text-xs rounded bg-[var(--color-accent)]/10 text-[var(--color-accent)] whitespace-nowrap">{value}</span> : '-',
     },
     {
       key: 'source',
@@ -252,7 +252,7 @@ export function ProxyPoolTableCard({
       render: (_, record) => {
         if (globalCustomDns.trim()) {
           return (
-            <span className="px-1.5 py-0.5 text-xs rounded bg-[var(--color-accent)]/10 text-[var(--color-accent)]"
+            <span className="px-1.5 py-0.5 text-xs rounded bg-[var(--color-accent)]/10 text-[var(--color-accent)] whitespace-nowrap"
               title="全局自定义桥接 DNS，覆盖所有节点">
               自定义
             </span>
@@ -260,7 +260,7 @@ export function ProxyPoolTableCard({
         }
         if (record.dnsServers?.trim()) {
           return (
-            <span className="px-1.5 py-0.5 text-xs rounded bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]"
+            <span className="px-1.5 py-0.5 text-xs rounded bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)] whitespace-nowrap"
               title="节点 DNS 来自订阅或手动填写；订阅刷新会同步">
               节点
             </span>
@@ -495,6 +495,7 @@ export function ProxyPoolTableCard({
       <Table
         columns={columns}
         data={data}
+        tableMinWidth="1640px"
         rowKey="proxyId"
         loading={loading}
         emptyText="暂无代理配置，点击上方按钮添加或导入"

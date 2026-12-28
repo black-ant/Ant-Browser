@@ -438,6 +438,7 @@ func DefaultConfig() *Config {
 			RuntimeFailoverEnabled:           boolPtr(true),
 			RuntimeFailoverCooldownMinutes:   DefaultRuntimeFailoverCooldownMinutes,
 			RuntimeFailoverMaxAttempts:       DefaultRuntimeFailoverMaxAttempts,
+			BackgroundAutoProbeEnabled:       boolPtr(true),
 		},
 		Logging: LoggingConfig{
 			Level:           "info",

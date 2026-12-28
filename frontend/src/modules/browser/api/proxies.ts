@@ -20,6 +20,7 @@ function normalizeBrowserProxyVirtualGroup(value: unknown): BrowserProxyVirtualG
     memberGroupNames: Array.isArray(source.memberGroupNames)
       ? source.memberGroupNames.filter((item): item is string => typeof item === 'string').map(item => item.trim()).filter(Boolean)
       : [],
+    prewarmTunnelOnLaunch: source.prewarmTunnelOnLaunch === true,
     sortOrder: typeof source.sortOrder === 'number' ? source.sortOrder : 0,
     createdAt: typeof source.createdAt === 'string' ? source.createdAt : undefined,
     updatedAt: typeof source.updatedAt === 'string' ? source.updatedAt : undefined,
@@ -123,6 +124,38 @@ export async function fetchBrowserProxyVirtualGroups(): Promise<BrowserProxyVirt
     )
   }
   return normalizeBrowserProxyVirtualGroups(mockProxyVirtualGroups)
+}
+
+export interface GroupPrewarmConfig {
+  groupName: string
+  prewarmTunnelOnLaunch: boolean
+}
+
+export async function fetchGroupPrewarmConfigs(): Promise<GroupPrewarmConfig[]> {
+  const bindings: any = await getBindings()
+  if (bindings?.GroupPrewarmConfigList) {
+    const list = await withBackendStartupRetry(() => bindings.GroupPrewarmConfigList())
+    return Array.isArray(list) ? list : []
+  }
+  return []
+}
+
+export async function saveGroupPrewarmConfig(groupName: string, enabled: boolean): Promise<boolean> {
+  const bindings: any = await getBindings()
+  if (bindings?.SaveGroupPrewarmConfig) {
+    await bindings.SaveGroupPrewarmConfig(groupName, enabled)
+    return true
+  }
+  return false
+}
+
+export async function saveVirtualGroupPrewarmConfig(groupId: string, enabled: boolean): Promise<boolean> {
+  const bindings: any = await getBindings()
+  if (bindings?.SaveVirtualGroupPrewarmConfig) {
+    await bindings.SaveVirtualGroupPrewarmConfig(groupId, enabled)
+    return true
+  }
+  return false
 }
 
 export async function fetchBrowserProxyVirtualGroupHealth(): Promise<ProxyVirtualGroupHealth[]> {

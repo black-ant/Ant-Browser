@@ -34,6 +34,8 @@ type browserStartPlan struct {
 	deferredStartNewTabs bool
 	silent               bool
 	effectiveProxy       string
+	prewarmGroupName     string // 实例绑定代理所属实体分组名（用于分组级预热判断）
+	prewarmVirtualGroupID string // 实例绑定的虚拟分组 ID（用于分组级预热判断）
 	acquiredProxyBridge  profileProxyBridgeRef
 	releaseProxyBridge   bool
 	extensionPaths       []string
@@ -212,6 +214,8 @@ func (a *App) prepareBrowserStartPlan(input browserStartInput, profile *BrowserP
 		deferredStartNewTabs: deferredStartNewTabs,
 		silent:               input.Silent,
 		effectiveProxy:       effectiveProxy,
+		prewarmGroupName:     a.resolvePrewarmGroupName(profile),
+		prewarmVirtualGroupID: a.resolvePrewarmVirtualGroupID(profile),
 		acquiredProxyBridge:  acquiredProxyBridge,
 		releaseProxyBridge:   releaseProxyBridge,
 		extensionPaths:       extensionPaths,

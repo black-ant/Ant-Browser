@@ -974,6 +974,20 @@ export namespace backend {
 	        this.partitionKey = source["partitionKey"];
 	    }
 	}
+	export class GroupPrewarmConfig {
+	    groupName: string;
+	    prewarmTunnelOnLaunch: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new GroupPrewarmConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.groupName = source["groupName"];
+	        this.prewarmTunnelOnLaunch = source["prewarmTunnelOnLaunch"];
+	    }
+	}
 	export class ProfilePackageExportOptions {
 	    portableSessionPassword?: string;
 	
@@ -1949,40 +1963,6 @@ export namespace backup {
 
 export namespace browser {
 	
-	export class InstanceProxyChangeLog {
-	    id: number;
-	    at: string;
-	    profileId: string;
-	    profileName: string;
-	    groupId: string;
-	    groupName: string;
-	    fromProxyId: string;
-	    toProxyId: string;
-	    kind: string;
-	    trigger: string;
-	    status: string;
-	    detail: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new InstanceProxyChangeLog(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.at = source["at"];
-	        this.profileId = source["profileId"];
-	        this.profileName = source["profileName"];
-	        this.groupId = source["groupId"];
-	        this.groupName = source["groupName"];
-	        this.fromProxyId = source["fromProxyId"];
-	        this.toProxyId = source["toProxyId"];
-	        this.kind = source["kind"];
-	        this.trigger = source["trigger"];
-	        this.status = source["status"];
-	        this.detail = source["detail"];
-	    }
-	}
 	export class CoreExtendedInfo {
 	    coreId: string;
 	    chromeVersion: string;
@@ -2157,6 +2137,40 @@ export namespace browser {
 	        this.instanceCount = source["instanceCount"];
 	    }
 	}
+	export class InstanceProxyChangeLog {
+	    id: number;
+	    at: string;
+	    profileId: string;
+	    profileName: string;
+	    groupId: string;
+	    groupName: string;
+	    fromProxyId: string;
+	    toProxyId: string;
+	    kind: string;
+	    trigger: string;
+	    status: string;
+	    detail: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new InstanceProxyChangeLog(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.at = source["at"];
+	        this.profileId = source["profileId"];
+	        this.profileName = source["profileName"];
+	        this.groupId = source["groupId"];
+	        this.groupName = source["groupName"];
+	        this.fromProxyId = source["fromProxyId"];
+	        this.toProxyId = source["toProxyId"];
+	        this.kind = source["kind"];
+	        this.trigger = source["trigger"];
+	        this.status = source["status"];
+	        this.detail = source["detail"];
+	    }
+	}
 	export class Profile {
 	    profileId: string;
 	    profileName: string;
@@ -2181,6 +2195,7 @@ export namespace browser {
 	    groupId: string;
 	    launchCode: string;
 	    windowMarkerCode?: string;
+	    background?: boolean;
 	    running: boolean;
 	    debugPort: number;
 	    debugReady: boolean;
@@ -2222,6 +2237,7 @@ export namespace browser {
 	        this.groupId = source["groupId"];
 	        this.launchCode = source["launchCode"];
 	        this.windowMarkerCode = source["windowMarkerCode"];
+	        this.background = source["background"];
 	        this.running = source["running"];
 	        this.debugPort = source["debugPort"];
 	        this.debugReady = source["debugReady"];
@@ -2460,6 +2476,7 @@ export namespace config {
 	    preferredProxyId?: string;
 	    memberProxyIds?: string[];
 	    memberGroupNames?: string[];
+	    prewarmTunnelOnLaunch?: boolean;
 	    sortOrder?: number;
 	    createdAt?: string;
 	    updatedAt?: string;
@@ -2477,6 +2494,7 @@ export namespace config {
 	        this.preferredProxyId = source["preferredProxyId"];
 	        this.memberProxyIds = source["memberProxyIds"];
 	        this.memberGroupNames = source["memberGroupNames"];
+	        this.prewarmTunnelOnLaunch = source["prewarmTunnelOnLaunch"];
 	        this.sortOrder = source["sortOrder"];
 	        this.createdAt = source["createdAt"];
 	        this.updatedAt = source["updatedAt"];
@@ -2521,6 +2539,7 @@ export namespace config {
 	    runtimeFailoverEnabled?: boolean;
 	    runtimeFailoverCooldownMinutes: number;
 	    runtimeFailoverMaxAttempts: number;
+	    backgroundAutoProbeEnabled?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ProxyCheckConfig(source);
@@ -2542,6 +2561,7 @@ export namespace config {
 	        this.runtimeFailoverEnabled = source["runtimeFailoverEnabled"];
 	        this.runtimeFailoverCooldownMinutes = source["runtimeFailoverCooldownMinutes"];
 	        this.runtimeFailoverMaxAttempts = source["runtimeFailoverMaxAttempts"];
+	        this.backgroundAutoProbeEnabled = source["backgroundAutoProbeEnabled"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -2628,6 +2648,7 @@ export namespace launchcode {
 	    skipDefaultStartUrls: boolean;
 	    proxyId: string;
 	    proxyConfig: string;
+	    background: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new LaunchRequestParams(source);
@@ -2640,6 +2661,7 @@ export namespace launchcode {
 	        this.skipDefaultStartUrls = source["skipDefaultStartUrls"];
 	        this.proxyId = source["proxyId"];
 	        this.proxyConfig = source["proxyConfig"];
+	        this.background = source["background"];
 	    }
 	}
 

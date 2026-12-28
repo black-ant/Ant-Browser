@@ -25,7 +25,8 @@ func (d *SQLiteProxyVirtualGroupDAO) List() ([]ProxyVirtualGroup, error) {
 		       COALESCE(strategy, 'round_robin'), COALESCE(selected_proxy_id, ''),
 		       COALESCE(preferred_proxy_id, ''),
 		       COALESCE(member_proxy_ids, '[]'), COALESCE(member_group_names, '[]'),
-		       COALESCE(sort_order, 0), COALESCE(created_at, ''), COALESCE(updated_at, '')
+		       COALESCE(sort_order, 0), COALESCE(created_at, ''), COALESCE(updated_at, ''),
+		       COALESCE(prewarm_tunnel_on_launch, 0)
 		FROM browser_proxy_virtual_groups
 		ORDER BY sort_order ASC, group_name COLLATE NOCASE ASC`)
 	if err != nil {
@@ -57,7 +58,8 @@ func (d *SQLiteProxyVirtualGroupDAO) GetByName(groupName string) (*ProxyVirtualG
 		       COALESCE(strategy, 'round_robin'), COALESCE(selected_proxy_id, ''),
 		       COALESCE(preferred_proxy_id, ''),
 		       COALESCE(member_proxy_ids, '[]'), COALESCE(member_group_names, '[]'),
-		       COALESCE(sort_order, 0), COALESCE(created_at, ''), COALESCE(updated_at, '')
+		       COALESCE(sort_order, 0), COALESCE(created_at, ''), COALESCE(updated_at, ''),
+		       COALESCE(prewarm_tunnel_on_launch, 0)
 		FROM browser_proxy_virtual_groups
 		WHERE group_name = ? COLLATE NOCASE`, groupName)
 	group, err := d.scanProxyVirtualGroup(row)
@@ -91,10 +93,14 @@ func (d *SQLiteProxyVirtualGroupDAO) Upsert(group ProxyVirtualGroup) error {
 	if err != nil {
 		return fmt.Errorf("序列化虚拟代理分组历史成员失败: %w", err)
 	}
+	prewarmFlag := 0
+	if group.PrewarmTunnelOnLaunch {
+		prewarmFlag = 1
+	}
 	_, err = d.db.Exec(`
 		INSERT INTO browser_proxy_virtual_groups (
-			group_id, group_name, strategy, selected_proxy_id, preferred_proxy_id, member_proxy_ids, member_group_names, sort_order, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			group_id, group_name, strategy, selected_proxy_id, preferred_proxy_id, member_proxy_ids, member_group_names, sort_order, created_at, updated_at, prewarm_tunnel_on_launch
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(group_id) DO UPDATE SET
 			group_name = excluded.group_name,
 			strategy = excluded.strategy,
@@ -103,8 +109,9 @@ func (d *SQLiteProxyVirtualGroupDAO) Upsert(group ProxyVirtualGroup) error {
 			member_proxy_ids = excluded.member_proxy_ids,
 			member_group_names = excluded.member_group_names,
 			sort_order = excluded.sort_order,
-			updated_at = excluded.updated_at`,
-		group.GroupId, group.GroupName, group.Strategy, group.SelectedProxyId, group.PreferredProxyId, string(memberProxyIDs), string(memberGroupNames), group.SortOrder, group.CreatedAt, group.UpdatedAt)
+			updated_at = excluded.updated_at,
+			prewarm_tunnel_on_launch = excluded.prewarm_tunnel_on_launch`,
+		group.GroupId, group.GroupName, group.Strategy, group.SelectedProxyId, group.PreferredProxyId, string(memberProxyIDs), string(memberGroupNames), group.SortOrder, group.CreatedAt, group.UpdatedAt, prewarmFlag)
 	if err != nil {
 		return fmt.Errorf("保存虚拟代理分组失败: %w", err)
 	}
@@ -134,10 +141,12 @@ func scanProxyVirtualGroup(row rowScanner) (ProxyVirtualGroup, error) {
 		preferredProxyID     string
 		memberProxyIDsJSON   string
 		memberGroupNamesJSON string
+		prewarmFlag          int
 	)
-	if err := row.Scan(&group.GroupId, &group.GroupName, &strategy, &selectedProxyID, &preferredProxyID, &memberProxyIDsJSON, &memberGroupNamesJSON, &group.SortOrder, &group.CreatedAt, &group.UpdatedAt); err != nil {
+	if err := row.Scan(&group.GroupId, &group.GroupName, &strategy, &selectedProxyID, &preferredProxyID, &memberProxyIDsJSON, &memberGroupNamesJSON, &group.SortOrder, &group.CreatedAt, &group.UpdatedAt, &prewarmFlag); err != nil {
 		return ProxyVirtualGroup{}, err
 	}
+	group.PrewarmTunnelOnLaunch = prewarmFlag != 0
 	group.Strategy = strategy
 	group.SelectedProxyId = selectedProxyID
 	group.PreferredProxyId = preferredProxyID

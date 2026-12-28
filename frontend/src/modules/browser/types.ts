@@ -322,6 +322,8 @@ export interface ProxyCheckSettings {
   speedTargetId: string
   ipHealthTargetId: string
   targets: ProxyCheckTarget[]
+  /** 后台自动探测：定时测速与虚拟分组健康探测，持续消耗流量；默认开启以保留自动故障切换 */
+  backgroundAutoProbeEnabled?: boolean
 }
 
 export interface BrowserCore {
@@ -430,6 +432,8 @@ export interface BrowserProxyVirtualGroup {
   preferredProxyId?: string
   memberProxyIds: string[]
   memberGroupNames?: string[]
+  /** 分组级预热代理隧道开关，默认关闭 */
+  prewarmTunnelOnLaunch?: boolean
   sortOrder?: number
   createdAt?: string
   updatedAt?: string

@@ -94,7 +94,7 @@ export function ProxyPoolHeader({
             测试全部
           </Button>
           <span className="h-5 w-px bg-[var(--color-border-muted)]" aria-hidden="true" />
-          <Button size='sm' variant='secondary' onClick={onOpenVirtualGroups}>虚拟节点</Button>
+          <Button size='sm' variant='secondary' onClick={onOpenVirtualGroups}>分组管理</Button>
           <Button size='sm' variant='secondary' onClick={onOpenChangeLog}>变更记录</Button>
           <Button
             size="sm"
