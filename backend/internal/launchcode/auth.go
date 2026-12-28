@@ -78,6 +78,13 @@ func (s *LaunchServer) apiAuthMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
+		// 鉴权开启时，非 /api 的 CDP 代理请求只对非本机来源强制带 Key，
+		// 避免破坏本机自动化脚本的既有连接方式。
+		if !strings.HasPrefix(r.URL.Path, "/api/") && isLoopbackRemote(r.RemoteAddr) {
+			next.ServeHTTP(w, r)
+			return
+		}
+
 		providedKey := strings.TrimSpace(r.Header.Get(cfg.Header))
 		if subtle.ConstantTimeCompare([]byte(providedKey), []byte(cfg.APIKey)) != 1 {
 			writeJSON(w, http.StatusUnauthorized, map[string]interface{}{

@@ -10,6 +10,11 @@ import type { AutomationRuntimeProgress } from '../progress'
 type AutomationBusyState = 'none' | 'toggle' | 'probe' | 'runtime' | 'package' | 'install' | 'check'
 type AutomationStatusVariant = 'default' | 'success' | 'error' | 'warning' | 'info'
 
+const LAUNCH_SERVER_HOST_OPTIONS = [
+  { value: '127.0.0.1', label: '127.0.0.1 · 仅本机访问' },
+  { value: '0.0.0.0', label: '0.0.0.0 · 允许局域网访问' },
+]
+
 const AUTOMATION_NODE_SOURCE_OPTIONS: Array<{ value: AutomationNodeSource; label: string }> = [
   { value: 'auto', label: 'auto · 优先系统 Node，失败回退内建' },
   { value: 'system', label: 'system · 强制系统 Node，不可用则报错' },
@@ -25,6 +30,7 @@ interface AutomationSettingsCardProps {
   automationNodeSourceDraft: AutomationNodeSource
   automationSystemNodePathDraft: string
   automationRuntimeDirty: boolean
+  launchServerHostDraft: string
   launchServerPortDraft: string
   launchServerBaseUrl: string
   launchServerReady: boolean
@@ -33,6 +39,7 @@ interface AutomationSettingsCardProps {
   onHeadlessChange: (headlessDefault: boolean) => void
   onNodeSourceDraftChange: (value: AutomationNodeSource) => void
   onSystemNodePathDraftChange: (value: string) => void
+  onLaunchServerHostDraftChange: (value: string) => void
   onLaunchServerPortDraftChange: (value: string) => void
   onSaveLaunchServerPort: () => void
   onTypeScriptBuildChange: (allowTypeScriptBuild: boolean) => void
@@ -196,6 +203,7 @@ export function AutomationSettingsCard({
   automationNodeSourceDraft,
   automationSystemNodePathDraft,
   automationRuntimeDirty,
+  launchServerHostDraft,
   launchServerPortDraft,
   launchServerBaseUrl,
   launchServerReady,
@@ -204,6 +212,7 @@ export function AutomationSettingsCard({
   onHeadlessChange,
   onNodeSourceDraftChange,
   onSystemNodePathDraftChange,
+  onLaunchServerHostDraftChange,
   onLaunchServerPortDraftChange,
   onSaveLaunchServerPort,
   onTypeScriptBuildChange,
@@ -298,6 +307,27 @@ export function AutomationSettingsCard({
         </div>
 
         <div className="h-px bg-[var(--color-border-muted)]" />
+
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,220px)_minmax(0,1fr)] gap-4 items-end">
+          <FormItem
+            label={(
+              <div className="flex items-center gap-2">
+                <span>本地 API 监听地址</span>
+                <HelpTip
+                  label="本地 API 监听地址说明"
+                  text="127.0.0.1 只允许本机访问；0.0.0.0 允许局域网内其它设备通过本机 IP 访问。开放局域网时建议同时启用 API Key。"
+                />
+              </div>
+            )}
+          >
+            <Select
+              value={launchServerHostDraft}
+              onChange={event => onLaunchServerHostDraftChange(event.target.value)}
+              disabled={launchServerSaving}
+              options={LAUNCH_SERVER_HOST_OPTIONS}
+            />
+          </FormItem>
+        </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,220px)_minmax(0,1fr)] gap-4 items-end">
           <FormItem

@@ -67,6 +67,10 @@ func DefaultBrowserStartURLs() []string {
 func normalizeConfig(config *Config) {
 	defaultConfig := DefaultConfig()
 
+	if strings.TrimSpace(config.LaunchServer.Host) == "" {
+		config.LaunchServer.Host = defaultConfig.LaunchServer.Host
+	}
+
 	if strings.TrimSpace(config.Database.Type) == "" {
 		config.Database.Type = defaultConfig.Database.Type
 	}
@@ -462,6 +466,7 @@ func DefaultConfig() *Config {
 			},
 		},
 		LaunchServer: LaunchServerConfig{
+			Host: DefaultLaunchServerHost,
 			Port: DefaultLaunchServerPort,
 			Auth: LaunchServerAuthConfig{
 				Enabled: false,

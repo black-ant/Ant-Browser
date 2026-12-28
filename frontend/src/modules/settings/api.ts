@@ -65,7 +65,9 @@ export interface AutomationSystemNodeProbe {
 
 export interface LaunchServerSettings {
   host: string
+  bindHost: string
   port: number
+  preferredHost: string
   preferredPort: number
   baseUrl: string
   ready: boolean
@@ -271,12 +273,16 @@ export async function automationRuntimeSelfCheck(): Promise<AutomationRuntimeChe
 
 function normalizeLaunchServerSettings(payload: any): LaunchServerSettings {
   const host = String(payload?.host || '127.0.0.1')
+  const bindHost = String(payload?.bindHost || host || '127.0.0.1')
   const port = Number(payload?.port) || 0
+  const preferredHost = String(payload?.preferredHost || bindHost || '127.0.0.1')
   const preferredPort = Number(payload?.preferredPort) || port || 19876
   const effectivePort = port > 0 ? port : preferredPort
   return {
     host,
+    bindHost,
     port: effectivePort,
+    preferredHost,
     preferredPort,
     baseUrl: String(payload?.baseUrl || (effectivePort > 0 ? `http://${host}:${effectivePort}` : '')),
     ready: !!payload?.ready && port > 0,
@@ -291,10 +297,10 @@ export async function fetchLaunchServerSettings(): Promise<LaunchServerSettings>
   return normalizeLaunchServerSettings(await bindings.GetLaunchServerInfo())
 }
 
-export async function saveLaunchServerSettings(port: number): Promise<LaunchServerSettings> {
+export async function saveLaunchServerSettings(host: string, port: number): Promise<LaunchServerSettings> {
   const bindings: any = await getBindings()
   if (!bindings?.SaveLaunchServerSettings) {
-    return normalizeLaunchServerSettings({ port, preferredPort: port, ready: false })
+    return normalizeLaunchServerSettings({ bindHost: host, port, preferredHost: host, preferredPort: port, ready: false })
   }
-  return normalizeLaunchServerSettings(await bindings.SaveLaunchServerSettings(port))
+  return normalizeLaunchServerSettings(await bindings.SaveLaunchServerSettings(host, port))
 }

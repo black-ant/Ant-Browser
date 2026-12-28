@@ -7,7 +7,7 @@ import (
 )
 
 func TestLaunchTasksTrackInFlightRequest(t *testing.T) {
-	server := NewLaunchServer(nil, nil, nil, 0)
+	server := NewLaunchServer(nil, nil, nil, "", 0)
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	handler := server.trackLaunchTask(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
@@ -42,7 +42,7 @@ func TestLaunchTasksTrackInFlightRequest(t *testing.T) {
 }
 
 func TestHandleLaunchTasksReturnsActiveTasks(t *testing.T) {
-	server := NewLaunchServer(nil, nil, nil, 0)
+	server := NewLaunchServer(nil, nil, nil, "", 0)
 	request := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/api/launch/tasks?limit=1", nil)
 	response := httptest.NewRecorder()
 

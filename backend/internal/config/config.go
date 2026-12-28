@@ -7,6 +7,7 @@ import (
 )
 
 const (
+	DefaultLaunchServerHost         = "127.0.0.1"
 	DefaultLaunchServerPort         = 19876
 	DefaultLaunchServerAPIKeyHeader = "X-Ant-Api-Key"
 	DefaultAutomationInstallPolicy  = "on_demand"
@@ -23,6 +24,8 @@ const (
 
 // LaunchServerConfig Launch HTTP 服务配置
 type LaunchServerConfig struct {
+	// Host 监听地址：127.0.0.1 仅本机；0.0.0.0 允许局域网访问。
+	Host string                 `yaml:"host,omitempty"`
 	Port int                    `yaml:"port"`
 	Auth LaunchServerAuthConfig `yaml:"auth"`
 }

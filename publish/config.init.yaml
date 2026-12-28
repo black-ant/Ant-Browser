@@ -55,6 +55,7 @@ update:
   repo: black-ant/Ant-Browser
   verify_checksum: true
 launch_server:
+  host: 127.0.0.1
   port: 19876
 automation:
   enabled: false
