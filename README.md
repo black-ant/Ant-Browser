@@ -45,6 +45,7 @@ Ant Browser 在一台桌面设备上为每个账号维护彼此隔离的浏览�
 ## 更多文档
 
 - [更新日志](CHANGELOG.md) · [历史版本说明](docs/changelogs/)
+- [MCP 服务](docs/mcp-server.md)：让 Claude Code、Cursor 等 AI 客户端管理实例、操作页面、执行脚本
 - 开发与打包：[Windows](bat/README.md) · [Linux](publish/linux/README.md) · [macOS](publish/mac/README.md)
 - [公共发布快照](tools/public-release/README.md) · [代理协议与连接栈审计](docs/audits/vpn-protocol-audit-report.md)
 

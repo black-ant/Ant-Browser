@@ -398,6 +398,8 @@ export function GetLaunchServerInfo():Promise<Record<string, any>>;
 
 export function GetLogLevel():Promise<string>;
 
+export function GetMCPServerInfo():Promise<Record<string, any>>;
+
 export function GetMemoryStats():Promise<Record<string, any>>;
 
 export function GetPendingAppUpdate():Promise<backend.UpdatePendingInfo>;
@@ -451,6 +453,8 @@ export function SaveBrowserSettings(arg1:browser.Settings):Promise<void>;
 export function SaveGroupPrewarmConfig(arg1:string,arg2:boolean):Promise<void>;
 
 export function SaveLaunchServerSettings(arg1:number):Promise<Record<string, any>>;
+
+export function SaveMCPSettings(arg1:boolean):Promise<Record<string, any>>;
 
 export function SaveProxyCheckSettings(arg1:config.ProxyCheckConfig):Promise<void>;
 
