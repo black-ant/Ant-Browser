@@ -9,9 +9,13 @@
 
 ## 合作赞助
 
-<img src="images/readme/sponsors.svg" alt="合作赞助：LinuxDo 社区支持、ProxyLane 住宅代理" width="760" />
+<p align="center">
+  <a href="https://linux.do/"><img src="images/readme/sponsor-linuxdo.svg" alt="LinuxDo 社区支持" width="374" /></a>
+  &nbsp;&nbsp;
+  <a href="https://proxylane.dev/go/ant-gh"><img src="images/readme/sponsor-proxylane.svg" alt="ProxyLane 住宅代理" width="374" /></a>
+</p>
 
-[LinuxDo 社区](https://linux.do/) · [ProxyLane 住宅代理](https://proxylane.dev/go/ant-gh) · 优惠码 `ANTBROWSER30` 享 7 折（每账号一次）
+优惠码 `ANTBROWSER30` 享 7 折（每账号一次）
 
 Ant Browser 在一台桌面设备上为每个账号维护彼此隔离的浏览器实例，配合代理池、内核管理与快捷启动，适合跨境电商、社媒运营、本地代理测试以及需要统一管理浏览器环境的团队。配置与实例数据全部保存在本地，自主可控。
 
