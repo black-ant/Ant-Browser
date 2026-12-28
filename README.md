@@ -16,16 +16,64 @@
 
 Ant Browser 在一台桌面设备上为每个账号维护彼此隔离的浏览器实例，配合代理池、内核管理与快捷启动，适合跨境电商、社媒运营、本地代理测试以及需要统一管理浏览器环境的团队。配置与实例数据全部保存在本地，自主可控。
 
-## 功能一览
+## 核心功能
 
-| 模块 | 功能 |
-| --- | --- |
-| **实例管理** | 隔离环境 / 快捷启动 / 窗口标识 / 会话与迁移 / 后台静默启动 |
-| **代理池** | 节点管理 / 虚拟分组 / 测速与 IP 健康 / 故障切换审计 |
-| **内核与插件** | 内核管理 / 插件管理 |
-| **自动化与接口** | 自动化脚本 / Launch API / [API Skill](skills/ant-browser-api/SKILL.md) |
-| **检索与通知** | 标签筛选 / 默认书签 / 通知中心 |
-| **备份与维护** | 多位置备份 / 恢复安全 / 更新与维护 |
+<div style="display:flex; flex-wrap:wrap; gap:12px;">
+  <div style="flex:1 1 320px; padding:14px 16px; border:1px solid rgba(128,128,128,0.35); border-radius:10px;">
+    <div style="font-weight:600; font-size:15px; margin-bottom:4px;">🖥️ 实例管理</div>
+    <div style="opacity:0.75; font-size:13px; margin-bottom:10px;">一账号一环境，隔离不串号</div>
+    <ul style="margin:0; padding-left:18px; font-size:13px;">
+      <li>独立数据目录、浏览器指纹与代理出口</li>
+      <li>创建 / 编辑 / 克隆 / 启停，<code>Ctrl + K</code> 快捷启动</li>
+      <li>窗口角标、会话恢复、ZIP 迁移、后台静默启动</li>
+    </ul>
+  </div>
+  <div style="flex:1 1 320px; padding:14px 16px; border:1px solid rgba(128,128,128,0.35); border-radius:10px;">
+    <div style="font-weight:600; font-size:15px; margin-bottom:4px;">🌐 代理池</div>
+    <div style="opacity:0.75; font-size:13px; margin-bottom:10px;">统一维护节点，出口健康可控</div>
+    <ul style="margin:0; padding-left:18px; font-size:13px;">
+      <li>手动 / 批量 / Clash 导入，HTTP / SOCKS5 链式代理</li>
+      <li>虚拟分组、<code>sticky</code> / <code>round_robin</code>，自动故障切换与恢复</li>
+      <li>测速、IP 健康、预热与「变更记录」审计</li>
+    </ul>
+  </div>
+  <div style="flex:1 1 320px; padding:14px 16px; border:1px solid rgba(128,128,128,0.35); border-radius:10px;">
+    <div style="font-weight:600; font-size:15px; margin-bottom:4px;">🧩 内核与插件</div>
+    <div style="opacity:0.75; font-size:13px; margin-bottom:10px;">内核版本与扩展统一管理</div>
+    <ul style="margin:0; padding-left:18px; font-size:13px;">
+      <li>多版本 Chrome 内核、默认内核、应用内下载</li>
+      <li>插件安装 / 导入 / 启停 / 删除、实例限制</li>
+      <li>启动自动恢复，备份导入后自动修复插件路径</li>
+    </ul>
+  </div>
+  <div style="flex:1 1 320px; padding:14px 16px; border:1px solid rgba(128,128,128,0.35); border-radius:10px;">
+    <div style="font-weight:600; font-size:15px; margin-bottom:4px;">⚙️ 自动化与接口</div>
+    <div style="opacity:0.75; font-size:13px; margin-bottom:10px;">脚本编排与外部系统集成</div>
+    <ul style="margin:0; padding-left:18px; font-size:13px;">
+      <li>脚本导入 / 运行 / 参数覆盖 / 超时 / 执行记录</li>
+      <li>Launch API：实例 CRUD、Code / selector 启动、CDP 入口</li>
+      <li>随包附带 <a href="skills/ant-browser-api/SKILL.md">API Skill</a></li>
+    </ul>
+  </div>
+  <div style="flex:1 1 320px; padding:14px 16px; border:1px solid rgba(128,128,128,0.35); border-radius:10px;">
+    <div style="font-weight:600; font-size:15px; margin-bottom:4px;">🔍 检索与通知</div>
+    <div style="opacity:0.75; font-size:13px; margin-bottom:10px;">多实例快速定位与状态感知</div>
+    <ul style="margin:0; padding-left:18px; font-size:13px;">
+      <li>标签 / 关键字 / 状态 / 代理 / 内核 / 分组多维筛选</li>
+      <li>默认书签启动自动打开，可同步到未运行实例</li>
+      <li>通知中心分类筛选、批量已读、更新公告</li>
+    </ul>
+  </div>
+  <div style="flex:1 1 320px; padding:14px 16px; border:1px solid rgba(128,128,128,0.35); border-radius:10px;">
+    <div style="font-weight:600; font-size:15px; margin-bottom:4px;">💾 备份与维护</div>
+    <div style="opacity:0.75; font-size:13px; margin-bottom:10px;">数据安全与自动更新</div>
+    <ul style="margin:0; padding-left:18px; font-size:13px;">
+      <li>本地 / OpenList / S3，全量或按实例、每日定时备份</li>
+      <li>清单与路径校验、合并恢复、凭据仅存 <code>backup.local.yaml</code></li>
+      <li>正式 / 预览更新通道、断点续传、静默安装、设置重置</li>
+    </ul>
+  </div>
+</div>
 
 ## 界面预览
 
