@@ -136,6 +136,8 @@ function collectInteractiveElements(options) {
     if (tag === 'input' || tag === 'textarea' || tag === 'select') {
       entry.type = el.getAttribute('type') || tag;
       entry.value = typeof el.value === 'string' ? el.value.slice(0, 200) : '';
+      // 快照会进到模型的上下文里，密码只说明填没填。
+      if (el.type === 'password' && entry.value) entry.value = '***';
       if (el.disabled) entry.disabled = true;
       if (typeof el.checked === 'boolean' && (entry.type === 'checkbox' || entry.type === 'radio')) {
         entry.checked = el.checked;
