@@ -123,7 +123,7 @@ mcp:
 | `ant_page_snapshot` | 页面快照：URL、标题和全部可交互元素及其选择器 |
 | `ant_page_screenshot` | 截图，以图像内容返回给客户端 |
 | `ant_page_click` | 点击元素 |
-| `ant_page_fill` | 填写输入框，支持一次传多个字段 |
+| `ant_page_fill` | 填写输入框：填一个传 `element` 和 `value`，填多个传 `fields` |
 | `ant_page_press` | 发送键盘按键 |
 | `ant_page_select` | 选择下拉框选项 |
 | `ant_page_wait` | 等待元素状态、URL 变化或加载完成 |
@@ -134,7 +134,16 @@ mcp:
 
 推荐用 `ant_page_snapshot` 而不是 `ant_page_screenshot` 来决定下一步：
 它只返回能点能填的元素，比截图省上下文，而且给出的 `selector` 可以直接回传给
-`ant_page_click` / `ant_page_fill`，不需要自己猜 CSS。
+`ant_page_click` / `ant_page_fill`，不需要自己猜 CSS。密码框的内容不会返回，只显示 `***`。
+
+点击目标被别的元素挡住时，约 3 秒就报错并写明被谁挡住，这时没有发出点击；愿意多等
+（例如加载遮罩）就传 `timeoutMs`，会等满。自定义复选框的 input 常被装饰元素盖住，
+这种情况自动改点它的文字标签，会避开标签里的链接。
+
+`ant_page_wait` 等元素出现或消失时只看可见的匹配，排在前面的隐藏副本不影响结果。
+
+返回里的地址会截短过长的参数值，如 `state=abcdefghijklmnop…(1500 chars)`；
+要完整地址用 `ant_page_tabs`。
 
 `ant_page_evaluate` 会在页面里执行任意 JavaScript。它没有突破既有权限边界
 （MCP 只监听 localhost 且受 API Key 保护，`ant_script_run` 早已能跑任意 Node 代码），

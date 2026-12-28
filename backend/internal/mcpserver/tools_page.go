@@ -109,7 +109,8 @@ func registerPageInteractionTools(srv *mcp.Server, p PageProvider) {
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "ant_page_click",
 		Description: "点击页面元素。element 建议直接用 ant_page_snapshot 返回的 selector，" +
-			"那是从真实 DOM 算出来的，比自己猜 CSS 可靠。",
+			"那是从真实 DOM 算出来的，比自己猜 CSS 可靠。" +
+			"被别的元素挡住约 3 秒就报错并说明被谁挡住；愿意多等就传 timeoutMs。",
 		Annotations: mutating("点击元素"),
 	}, func(_ context.Context, _ *mcp.CallToolRequest, in clickInput) (*mcp.CallToolResult, pageOutput, error) {
 		extra := map[string]any{}
@@ -132,16 +133,17 @@ func registerPageInteractionTools(srv *mcp.Server, p PageProvider) {
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "ant_page_fill",
-		Description: "填写输入框。一次可以传多个字段，整张表单在一轮里填完，比逐个字段调用快得多。" +
+		Description: "填写输入框。填一个传 element 和 value；填多个传 fields，整张表单在一轮里填完，比逐个字段调用快得多。" +
 			"会先清空原有内容再填入。",
 		Annotations: mutating("填写表单"),
 	}, func(_ context.Context, _ *mcp.CallToolRequest, in fillInput) (*mcp.CallToolResult, fillOutput, error) {
-		if len(in.Fields) == 0 {
-			return toolError(newInputError("fields 不能为空")), fillOutput{}, nil
+		inputs, err := in.allFields()
+		if err != nil {
+			return toolError(err), fillOutput{}, nil
 		}
 
-		fields := make([]map[string]any, 0, len(in.Fields))
-		for _, field := range in.Fields {
+		fields := make([]map[string]any, 0, len(inputs))
+		for _, field := range inputs {
 			element := strings.TrimSpace(field.Element)
 			if element == "" {
 				return toolError(newInputError("每个字段都必须提供 element")), fillOutput{}, nil

@@ -242,10 +242,66 @@ func TestPageFillSendsAllFields(t *testing.T) {
 	}
 }
 
-func TestPageFillRejectsEmptyFields(t *testing.T) {
-	result := callPageTool(t, &fakeProvider{}, "ant_page_fill", map[string]any{"fields": []any{}})
-	if !result.IsError {
-		t.Fatal("empty fields accepted, want an input error")
+func TestPageFillRejectsUnclearInput(t *testing.T) {
+	field := map[string]any{"element": "#user", "value": "alice"}
+	for name, args := range map[string]map[string]any{
+		"nothing":            {},
+		"empty fields":       {"fields": []any{}},
+		"element only":       {"element": "#user"},
+		"value only":         {"value": "alice"},
+		"value and fields":   {"value": "alice", "fields": []any{field}},
+		"element and fields": {"element": "#user", "value": "alice", "fields": []any{field}},
+	} {
+		provider := &fakeProvider{}
+		if result := callPageTool(t, provider, "ant_page_fill", args); !result.IsError {
+			t.Errorf("%s: accepted, want an input error", name)
+		}
+		if len(provider.lastPageRequest.Steps) != 0 {
+			t.Errorf("%s: reached the browser", name)
+		}
+	}
+}
+
+// 只填一个输入框时，写法和 click 一致；空字符串表示清空。
+func TestPageFillAcceptsSingleElement(t *testing.T) {
+	for _, value := range []string{"alice", ""} {
+		provider := &fakeProvider{pageResult: okPageResult("fill")}
+		result := callPageTool(t, provider, "ant_page_fill", map[string]any{
+			"element": " e3 ", "value": value, "frameSelector": "#login",
+		})
+		if result.IsError {
+			t.Fatalf("fill failed: %s", renderContent(result))
+		}
+		fields, _ := provider.lastPageRequest.Steps[0].Args["fields"].([]map[string]any)
+		if len(fields) != 1 || fields[0]["selector"] != "e3" || fields[0]["value"] != value || fields[0]["frameSelector"] != "#login" {
+			t.Errorf("fields = %v", fields)
+		}
+	}
+}
+
+// 会话是常驻的，timeoutMs 要随每条指令带过去，不然只有建会话的那一次生效。
+func TestPageToolsPassTimeoutWithEachCall(t *testing.T) {
+	for _, timeoutMs := range []int{0, 8000} {
+		provider := &fakeProvider{pageResult: okPageResult("click")}
+		args := map[string]any{"element": "#go"}
+		if timeoutMs > 0 {
+			args["timeoutMs"] = timeoutMs
+		}
+		if result := callPageTool(t, provider, "ant_page_click", args); result.IsError {
+			t.Fatalf("click failed: %s", renderContent(result))
+		}
+		got, given := provider.lastPageRequest.Steps[0].Args["timeoutMs"]
+		if given != (timeoutMs > 0) || (given && got != timeoutMs) {
+			t.Errorf("timeoutMs=%d: sent %v", timeoutMs, got)
+		}
+	}
+}
+
+func okPageResult(action string) *launchcode.PageResult {
+	return &launchcode.PageResult{
+		ProfileID: "p1",
+		OK:        true,
+		Steps:     []launchcode.PageStepOutcome{{Action: action, OK: true, Result: map[string]any{"url": "https://example.com/"}}},
 	}
 }
 

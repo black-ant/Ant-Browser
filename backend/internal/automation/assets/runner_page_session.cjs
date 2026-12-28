@@ -3,6 +3,7 @@ const path = require('path');
 const readline = require('readline');
 const { normalizeTimeout, normalizePathUnderRoot, toSerializable } = require('./runner_shared.cjs');
 const { createBrowserGateway } = require('./runner_browser.cjs');
+const { waitUncovered } = require('./runner_page_pointer.cjs');
 
 // 常驻页面会话。
 //
@@ -211,7 +212,8 @@ async function runPageSession(payload, chromium) {
     return { url: page.url(), title };
   };
 
-  const locatorFor = async (args) => {
+  // 没指定 index 时取第一个匹配；visibleOnly 时跳过看不见的。
+  const locatorFor = async (args, { visibleOnly } = {}) => {
     const page = await activePage();
     const selector = String((args && args.selector) || '').trim();
     if (!selector) {
@@ -225,7 +227,10 @@ async function runPageSession(payload, chromium) {
     }
     const locator = scope.locator(selector);
     const index = Number(args && args.index);
-    return Number.isFinite(index) && index >= 0 ? locator.nth(index) : locator.first();
+    if (Number.isFinite(index) && index >= 0) {
+      return locator.nth(index);
+    }
+    return (visibleOnly ? locator.filter({ visible: true }) : locator).first();
   };
 
   const timeoutOf = (args) => normalizeTimeout(args && args.timeoutMs, defaultTimeout);
@@ -267,11 +272,23 @@ async function runPageSession(payload, chromium) {
 
     click: async (args) => {
       const locator = await locatorFor(args);
-      const options = { timeout: timeoutOf(args) };
+      const deadline = Date.now() + timeoutOf(args);
+      const timeLeft = () => Math.max(1, deadline - Date.now());
+      const options = {};
       if (args && args.button) options.button = String(args.button);
       if (args && args.clickCount) options.clickCount = Number(args.clickCount);
-      if (args && args.force === true) options.force = true;
-      await locator.click(options);
+      if (args && args.force === true) {
+        options.force = true;
+      } else {
+        // 调用者指定了 timeoutMs，说明愿意等，遮挡也等满。
+        const viaLabel = !options.button && !(options.clickCount > 1);
+        const label = await waitUncovered(locator, { coveredMs: args.timeoutMs, timeLeft, viaLabel });
+        if (label) {
+          await label.element.click({ position: label.position, timeout: timeLeft() });
+          return describePage(await activePage());
+        }
+      }
+      await locator.click({ ...options, timeout: timeLeft() });
       return describePage(await activePage());
     },
 
@@ -376,7 +393,9 @@ async function runPageSession(payload, chromium) {
       if (selector) {
         const requested = String((args && args.state) || 'visible').trim();
         const elementState = ALLOWED_ELEMENT_STATES.has(requested) ? requested : 'visible';
-        const locator = await locatorFor({ ...args, timeoutMs: timeout });
+        // 同样的文字常有隐藏的副本排在前面，等「出现」「消失」只看可见的。
+        const visibleOnly = elementState === 'visible' || elementState === 'hidden';
+        const locator = await locatorFor(args, { visibleOnly });
         await locator.waitFor({ state: elementState, timeout });
       } else if (url) {
         await page.waitForURL(url, { timeout });

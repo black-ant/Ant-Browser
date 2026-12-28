@@ -19,7 +19,7 @@ import (
 // PageState 是每次页面操作后回传的页面状态。
 // 统一带上 url/title，模型不必为了确认「现在在哪」再多调一次快照。
 type PageState struct {
-	URL   string `json:"url,omitempty"`
+	URL   string `json:"url,omitempty" jsonschema:"过长的参数值已截短为「开头…(长度)」，完整地址用 ant_page_tabs 取"`
 	Title string `json:"title,omitempty"`
 }
 
@@ -35,6 +35,10 @@ type pageOutput struct {
 // 把 selector 解析、单步指令下发、结果拆包收敛到一处，各工具只负责
 // 把自己的入参翻译成一条指令的 args。
 func pageCall(p PageProvider, selector *Selector, timeoutMs int, action string, args map[string]any) (*launchcode.PageResult, error) {
+	if timeoutMs > 0 {
+		// 会话是常驻的，不随指令带过去就只有建会话的那一次生效。
+		args["timeoutMs"] = timeoutMs
+	}
 	req := launchcode.PageRequest{
 		Steps:     []launchcode.PageStep{{Action: action, Args: args}},
 		TimeoutMs: timeoutMs,
@@ -78,7 +82,7 @@ func pageStateOf(payload map[string]any) PageState {
 	}
 	url, _ := payload["url"].(string)
 	title, _ := payload["title"].(string)
-	return PageState{URL: url, Title: title}
+	return PageState{URL: shortURL(url), Title: title}
 }
 
 // runPageAction 执行一条指令并组装标准的 pageOutput。
@@ -193,7 +197,30 @@ type FillField struct {
 
 type fillInput struct {
 	targetInput
-	Fields []FillField `json:"fields" jsonschema:"要填写的字段列表；一次传多个可以在一轮里填完整张表单"`
+	Element       string      `json:"element,omitempty" jsonschema:"只填一个输入框时用：元素选择器，建议直接用 ant_page_snapshot 返回的 selector"`
+	Value         *string     `json:"value,omitempty" jsonschema:"配合 element：要填入的值，清空传空字符串"`
+	FrameSelector string      `json:"frameSelector,omitempty" jsonschema:"配合 element：元素在 iframe 内时，指向该 iframe 的选择器"`
+	Fields        []FillField `json:"fields,omitempty" jsonschema:"填多个输入框时用；一次传多个可以在一轮里填完整张表单"`
+}
+
+// allFields 把两种写法合成一份字段列表。
+func (in fillInput) allFields() ([]FillField, error) {
+	if strings.TrimSpace(in.Element) == "" {
+		if in.Value != nil {
+			return nil, newInputError("传了 value 但没有 element")
+		}
+		if len(in.Fields) == 0 {
+			return nil, newInputError("请传 element 和 value，或者 fields")
+		}
+		return in.Fields, nil
+	}
+	if in.Value == nil {
+		return nil, newInputError("传了 element 但没有 value；要清空请传空字符串")
+	}
+	if len(in.Fields) > 0 {
+		return nil, newInputError("element 和 fields 只能传一种")
+	}
+	return []FillField{{Element: in.Element, Value: *in.Value, FrameSelector: in.FrameSelector}}, nil
 }
 
 type fillOutput struct {

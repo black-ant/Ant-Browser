@@ -19,6 +19,9 @@ var runnerSilentScriptContent []byte
 //go:embed assets/runner_page_session.cjs
 var runnerPageSessionScriptContent []byte
 
+//go:embed assets/runner_page_pointer.cjs
+var runnerPagePointerScriptContent []byte
+
 //go:embed assets/runner_page_api.cjs
 var runnerPageAPIScriptContent []byte
 
@@ -31,6 +34,7 @@ var runnerAssetFiles = map[string][]byte{
 	"runner_browser.cjs":       runnerBrowserScriptContent,
 	"runner_silent.cjs":        runnerSilentScriptContent,
 	"runner_page_session.cjs":  runnerPageSessionScriptContent,
+	"runner_page_pointer.cjs":  runnerPagePointerScriptContent,
 	"runner_page_api.cjs":      runnerPageAPIScriptContent,
 	"runner_script_loader.cjs": runnerScriptLoaderContent,
 }
