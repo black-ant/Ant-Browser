@@ -9,7 +9,7 @@
 
 ## 合作赞助
 
-<img src="images/readme/sponsors.svg" alt="合作赞助：LinuxDo 社区支持、ProxyLane 住宅代理" width="100%" />
+<img src="images/readme/sponsors.svg" alt="合作赞助：LinuxDo 社区支持、ProxyLane 住宅代理" width="720" />
 
 [LinuxDo 社区](https://linux.do/) · [ProxyLane 住宅代理](https://proxylane.dev/go/ant-gh) · 优惠码 `ANTBROWSER30` 享 7 折（每账号一次）
 
