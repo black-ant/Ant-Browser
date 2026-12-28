@@ -9,40 +9,23 @@
 
 ## 合作赞助
 
-<div style="padding: 12px 16px; border: 1px solid #e2e8f0; border-radius: 10px; color: #1e293b; margin-bottom: 10px;">
-  <a href="https://linux.do/"><strong>社区支持 · LinuxDo</strong></a><br>
-  感谢 <a href="https://linux.do/">LinuxDo</a> 社区的支持与反馈。
-</div>
-<div style="padding: 12px 16px; border: 1px solid #c7d2fe; background-color: #f5f3ff; border-radius: 10px; color: #1e293b;">
-  <a href="https://proxylane.dev/go/ant-gh"><strong>住宅代理 · ProxyLane</strong></a><br>
-  一个浏览器实例，一个干净的家庭 IP。98.7% 低风险 · 195 国覆盖 · 72h 稳定 · HTTP / SOCKS5。优惠码 <code>ANTBROWSER30</code> 享 <strong>7 折</strong>（每账号一次）：<a href="https://proxylane.dev/go/ant-gh">获取 →</a>
-</div>
+| 合作商 | 特点描述 |
+| --- | --- |
+| [LinuxDo](https://linux.do/) | 社区支持：多账号环境与代理实践交流，感谢社区的支持与反馈 |
+| [ProxyLane 住宅代理](https://proxylane.dev/go/ant-gh) | 一个浏览器实例，一个干净的家庭 IP；98.7% 低风险 · 195 国覆盖 · 72h 稳定 · HTTP / SOCKS5；优惠码 `ANTBROWSER30` 享 7 折（每账号一次），[获取 →](https://proxylane.dev/go/ant-gh) |
 
 Ant Browser 在一台桌面设备上为每个账号维护彼此隔离的浏览器实例，配合代理池、内核管理与快捷启动，适合跨境电商、社媒运营、本地代理测试以及需要统一管理浏览器环境的团队。配置与实例数据全部保存在本地，自主可控。
 
 ## 功能一览
 
-| 模块 | 功能 | 核心能力 |
-| --- | --- | --- |
-| **实例管理** | 隔离环境 | 独立数据目录、指纹、代理出口；增删改查、克隆、启停 |
-| | 快捷启动 | 打开码 + `Ctrl + K` 按 Code / 名称 / 标签检索启动 |
-| | 窗口标识 | 独立图标与 1-10 / A-Z 角标，标题显示运行码 |
-| | 会话与迁移 | 会话恢复；ZIP 导出 / 导入完整实例与用户数据 |
-| | 后台静默启动 | `background: true`，最小化无闪现，保持 CDP / Playwright |
-| **代理池** | 节点管理 | 手动 / 批量 / Clash 导入；HTTP / SOCKS5 链式代理 |
-| | 虚拟分组 | `sticky` / `round_robin`；失败自动降级切换、复查恢复 |
-| | 测速与 IP 健康 | 延迟、出口 IP、地区、ASN、风险值；预热与连通性探测 |
-| | 故障切换审计 | 代理变更落库，页面「变更记录」可查 |
-| **内核与插件** | 内核管理 | 多版本 Chrome、默认内核、应用内下载、能力提示 |
-| | 插件管理 | 安装 / 导入 / 启停 / 删除、实例限制、启动自动恢复 |
-| **自动化与接口** | 自动化脚本 | 导入 / 运行 / 参数覆盖 / 超时 / 执行记录 |
-| | Launch API | 实例 CRUD、按 Code / selector 启动、CDP 入口、[API Skill](skills/ant-browser-api/SKILL.md) |
-| **检索与通知** | 标签筛选 | 按标签 / 关键字 / 状态 / 代理 / 内核 / 分组筛选 |
-| | 默认书签 | 常用书签启动自动打开，可同步到未运行实例 |
-| | 通知中心 | 分类筛选、批量已读、更新公告 |
-| **备份与维护** | 多位置备份 | 本地 / OpenList / S3；全量或按实例；远程历史与定时备份 |
-| | 恢复安全 | 清单与路径校验、合并恢复、凭据仅存 `backup.local.yaml` |
-| | 更新与维护 | 正式 / 预览通道、断点续传、静默安装、设置重置、日志 |
+| 模块 | 功能 |
+| --- | --- |
+| **实例管理** | 隔离环境 / 快捷启动 / 窗口标识 / 会话与迁移 / 后台静默启动 |
+| **代理池** | 节点管理 / 虚拟分组 / 测速与 IP 健康 / 故障切换审计 |
+| **内核与插件** | 内核管理 / 插件管理 |
+| **自动化与接口** | 自动化脚本 / Launch API / [API Skill](skills/ant-browser-api/SKILL.md) |
+| **检索与通知** | 标签筛选 / 默认书签 / 通知中心 |
+| **备份与维护** | 多位置备份 / 恢复安全 / 更新与维护 |
 
 ## 界面预览
 
