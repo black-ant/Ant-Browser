@@ -48,7 +48,7 @@ func (a *App) backupExportPackageToPath(savePath string) (map[string]interface{}
 	}, nil
 }
 
-func (a *App) backupExportProfilePackageToPath(savePath string, profileIDs []string, portableSessionPasswords ...string) (map[string]interface{}, error) {
+func (a *App) backupExportProfilePackageToPath(savePath string, profileIDs []string, portableSessionPassword string, portableSessionPlain bool) (map[string]interface{}, error) {
 	if strings.TrimSpace(savePath) == `` {
 		return nil, fmt.Errorf(`backup export path is empty`)
 	}
@@ -64,11 +64,11 @@ func (a *App) backupExportProfilePackageToPath(savePath string, profileIDs []str
 		return nil, err
 	}
 	a.backupEmitExportProgress(`preparing`, 10, fmt.Sprintf(`正在准备 %d 个实例...`, len(profiles)))
-	portableSessionPassword := ""
-	if len(portableSessionPasswords) > 0 {
-		portableSessionPassword = portableSessionPasswords[0]
+	if portableSessionPassword != "" {
+		portableSessionPlain = false
 	}
-	fileCount, portableSessionProfileCount, err := a.writeProfilePackageWithPortableSessions(savePath, profiles, portableSessionPassword)
+	migratePortableSession := portableSessionPassword != "" || portableSessionPlain
+	fileCount, portableSessionProfileCount, err := a.writeProfilePackageWithPortableSessions(savePath, profiles, portableSessionPassword, portableSessionPlain)
 	if err != nil {
 		a.backupEmitExportProgress(`error`, 100, fmt.Sprintf(`实例备份失败: %v`, err))
 		return nil, err
@@ -84,8 +84,10 @@ func (a *App) backupExportProfilePackageToPath(savePath string, profileIDs []str
 		`portableSessionProfileCount`: portableSessionProfileCount,
 		`message`:                     `实例备份完成`,
 	}
-	if portableSessionPassword == "" {
+	if !migratePortableSession {
 		result[`portableSessionWarning`] = `未迁移跨电脑登录态；如需保留登录 Cookie，请使用登录态迁移密码备份。`
+	} else if portableSessionPlain {
+		result[`portableSessionWarning`] = `登录态以明文方式写入实例包（未加密），请妥善保管备份文件；导入时无需迁移密码。`
 	}
 	return result, nil
 }

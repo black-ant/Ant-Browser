@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 
-import { Button, Input, Modal, Select } from '../../../shared/components'
+import { Badge, Button, Input, Modal, Select } from '../../../shared/components'
+import { KeywordInlineRow } from '../../browser/components/BrowserListWidgets'
 import { fetchBrowserProfiles } from '../../browser/api/profiles'
 import type { BrowserProfile } from '../../browser/types'
 
@@ -25,6 +26,16 @@ const PROFILE_SORT_OPTIONS = [
 function getProfileDisplayName(profile: BrowserProfile) {
   return profile.profileName.trim() || profile.profileId
 }
+
+function formatCreatedAt(value: string) {
+  const time = Date.parse(value)
+  if (!Number.isFinite(time)) return '-'
+  const date = new Date(time)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+const PROFILE_TABLE_COLUMNS = 'grid-cols-[24px_minmax(0,1.3fr)_minmax(0,0.8fr)_minmax(0,1.5fr)_110px]'
 
 function compareProfileName(left: BrowserProfile, right: BrowserProfile) {
   return getProfileDisplayName(left).localeCompare(getProfileDisplayName(right), 'zh-CN', {
@@ -106,6 +117,8 @@ export function BackupScopeModal({
     return profiles.filter(profile => (
       profile.profileName.toLocaleLowerCase().includes(query)
       || profile.profileId.toLocaleLowerCase().includes(query)
+      || (profile.tags || []).some(tag => tag.toLocaleLowerCase().includes(query))
+      || (profile.keywords || []).some(keyword => keyword.toLocaleLowerCase().includes(query))
     ))
   }, [profileQuery, profiles])
   const sortedProfiles = useMemo(() => {
@@ -156,7 +169,7 @@ export function BackupScopeModal({
       open={open}
       onClose={onClose}
       title="选择备份范围"
-      width="720px"
+      width="860px"
       footer={(
         <>
           <Button variant="secondary" onClick={onClose}>取消</Button>
@@ -219,7 +232,7 @@ export function BackupScopeModal({
                     aria-label="搜索实例"
                     value={profileQuery}
                     onChange={event => setProfileQuery(event.target.value)}
-                    placeholder="搜索实例名称或 ID"
+                    placeholder="搜索实例名称、ID、标签或关键字"
                     className="w-full pl-9"
                   />
                 </div>
@@ -236,29 +249,50 @@ export function BackupScopeModal({
                 </div>
               </div>
             )}
-            <div className="max-h-80 overflow-y-auto p-2">
+            <div className="max-h-[420px] overflow-y-auto">
+              {!loading && profiles.length > 0 && sortedProfiles.length > 0 && (
+                <div className={`grid ${PROFILE_TABLE_COLUMNS} items-center gap-2 border-b border-[var(--color-border-default)] bg-[var(--color-bg-muted)]/60 px-3 py-2 text-xs font-medium text-[var(--color-text-muted)]`}>
+                  <span aria-label="选择" />
+                  <span>实例名称</span>
+                  <span>标签</span>
+                  <span>关键字</span>
+                  <span>创建时间</span>
+                </div>
+              )}
               {loading && <p className="px-2 py-5 text-center text-sm text-[var(--color-text-muted)]">读取实例中...</p>}
               {!loading && profiles.length === 0 && <p className="px-2 py-5 text-center text-sm text-[var(--color-text-muted)]">暂无可备份实例</p>}
               {!loading && profiles.length > 0 && (
                 sortedProfiles.length > 0 ? (
-                  <div className="space-y-1">
+                  <div className="divide-y divide-[var(--color-border-muted)]">
                     {sortedProfiles.map(profile => {
                       const disabled = profile.running
                       return (
-                        <label
+                        <div
                           key={profile.profileId}
-                          className={`flex items-center gap-2 rounded-md px-2 py-2 text-sm ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-[var(--color-bg-muted)]'}`}
+                          onClick={() => { if (!disabled) toggleProfile(profile.profileId) }}
+                          className={`grid ${PROFILE_TABLE_COLUMNS} items-center gap-2 px-3 py-2 text-sm ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-[var(--color-bg-muted)]'}`}
                         >
                           <input
                             type="checkbox"
                             checked={selectedIds.has(profile.profileId)}
                             onChange={() => toggleProfile(profile.profileId)}
+                            onClick={event => event.stopPropagation()}
                             disabled={disabled}
                             className="h-4 w-4 accent-[var(--color-accent)]"
                           />
-                          <span className="min-w-0 flex-1 truncate text-[var(--color-text-primary)]">{profile.profileName || profile.profileId}</span>
-                          {disabled && <span className="shrink-0 text-xs text-[var(--color-warning)]">运行中</span>}
-                        </label>
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="min-w-0 flex-1 truncate text-[var(--color-text-primary)]" title={profile.profileName || profile.profileId}>{profile.profileName || profile.profileId}</span>
+                            {disabled && <span className="shrink-0 text-xs text-[var(--color-warning)]">运行中</span>}
+                          </div>
+                          <div className="flex min-w-0 flex-wrap items-center gap-1">
+                            {(profile.tags || []).slice(0, 2).map(tag => <Badge key={`tag-${tag}`} variant="info" size="sm">{tag}</Badge>)}
+                            {(profile.tags || []).length > 2 && <Badge variant="info" size="sm">+{(profile.tags || []).length - 2}</Badge>}
+                          </div>
+                          <div className="min-w-0" onClick={event => event.stopPropagation()}>
+                            <KeywordInlineRow keywords={profile.keywords || []} />
+                          </div>
+                          <span className="truncate text-xs text-[var(--color-text-muted)]">{formatCreatedAt(profile.createdAt)}</span>
+                        </div>
                       )
                     })}
                   </div>

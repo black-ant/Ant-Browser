@@ -151,12 +151,12 @@ export function BackupPage() {
     navigate(location.pathname, { replace: true, state: null })
   }, [location.key, location.pathname, location.state, navigate])
 
-  const handleBackup = async (destinations: BackupTypeSelection, profileIds: string[], portableSessionPassword = '') => {
+  const handleBackup = async (destinations: BackupTypeSelection, profileIds: string[], portableSessionPassword = '', portableSessionPlain = false) => {
     setActionLoading('export')
     setExportLogs([])
     setExportProgress({ phase: 'starting', progress: 0, message: '准备备份...' })
     try {
-      const res = await createBackupPackage(destinations, profileIds, portableSessionPassword)
+      const res = await createBackupPackage(destinations, profileIds, portableSessionPassword, portableSessionPlain)
       if (res.cancelled) {
         setExportProgress(null)
         setExportLogs([])
@@ -450,6 +450,16 @@ export function BackupPage() {
     }
   }
 
+  const confirmPortableSessionPlain = () => {
+    if (portableSessionPasswordMode !== 'export' || profileImportBusy || actionLoading === 'export') return
+    const request = pendingProfileBackup
+    if (!request) return
+    setPendingProfileBackup(null)
+    setPortableSessionPasswordMode(null)
+    setPortableSessionPasswordError('')
+    void handleBackup(request.destinations, request.profileIds, '', true)
+  }
+
   const skipPortableSessionPassword = () => {
     if (portableSessionPasswordMode !== 'export' || profileImportBusy || actionLoading === 'export') return
     const request = pendingProfileBackup
@@ -605,9 +615,21 @@ export function BackupPage() {
         mode={portableSessionPasswordMode || 'export'}
         busy={profileImportBusy}
         error={portableSessionPasswordError}
+        plainSession={portableSessionPasswordMode === 'import' && pendingProfileImport?.preview.portableSessionEncrypted === false}
         onClose={closePortableSessionPasswordModal}
         onConfirm={confirmPortableSessionPassword}
-        onSkip={portableSessionPasswordMode === 'export' ? skipPortableSessionPassword : undefined}
+        onSkip={portableSessionPasswordMode === 'export'
+          ? skipPortableSessionPassword
+          : (pendingProfileImport?.preview.portableSessionEncrypted === false
+            ? () => {
+              const pending = pendingProfileImport
+              setPendingProfileImport(null)
+              setPortableSessionPasswordMode(null)
+              setPortableSessionPasswordError('')
+              if (pending) void executeProfileImport(pending.preview, pending.actions, '')
+            }
+            : undefined)}
+        onExportPlain={portableSessionPasswordMode === 'export' ? confirmPortableSessionPlain : undefined}
       />
 
       <BackupChannelConfigModal

@@ -485,3 +485,39 @@ input, select, textarea {
 .animate-slide-in-bottom {
   animation: slideInBottom 0.3s ease-out;
 }
+
+/* OpenList 接入示例来源切换（admin tab bar） */
+.admin-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 0;
+  border-bottom: 2px solid var(--color-text-primary);
+  background: transparent;
+}
+
+.admin-tab {
+  height: 36px;
+  padding: 0 14px;
+  margin-bottom: -2px;
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-weight: 500;
+  font-size: 0.82rem;
+  white-space: nowrap;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.admin-tab:hover {
+  background: var(--color-bg-muted);
+  color: var(--color-text-primary);
+}
+
+.admin-tab.is-active {
+  background: var(--color-text-primary);
+  border-color: var(--color-text-primary);
+  color: var(--color-bg-elevated) !important;
+  -webkit-text-fill-color: var(--color-bg-elevated);
+}

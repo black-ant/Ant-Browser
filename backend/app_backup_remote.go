@@ -29,8 +29,9 @@ type backupRemoteMetadataDownloader interface {
 }
 
 const (
-	backupRemoteHistoryMetadataTimeout     = 5 * time.Second
-	backupRemoteHistoryMetadataConcurrency = 4
+	// 元数据是列表的可选增强，文件名已携带主要信息；给短超时避免慢服务端（如多目标同步盘）拖住列表加载。
+	backupRemoteHistoryMetadataTimeout     = 1200 * time.Millisecond
+	backupRemoteHistoryMetadataConcurrency = 8
 )
 
 func (a *App) backupRemoteHistoryEntries(client backupRemoteMetadataDownloader, items []channels.File, timeout time.Duration) []map[string]interface{} {

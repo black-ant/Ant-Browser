@@ -244,6 +244,7 @@ export interface BrowserProfilePackageImportPreview {
   conflicts: BrowserProfilePackageImportConflict[]
   portableSessionAvailable?: boolean
   portableSessionProfileCount?: number
+  portableSessionEncrypted?: boolean
   message: string
 }
 

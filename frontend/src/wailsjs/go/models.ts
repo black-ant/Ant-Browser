@@ -1072,6 +1072,7 @@ export namespace backend {
 	}
 	export class ProfilePackageExportOptions {
 	    portableSessionPassword?: string;
+	    portableSessionPlain?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ProfilePackageExportOptions(source);
@@ -1080,6 +1081,7 @@ export namespace backend {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.portableSessionPassword = source["portableSessionPassword"];
+	        this.portableSessionPlain = source["portableSessionPlain"];
 	    }
 	}
 	export class ProfilePackageExportResult {
@@ -1242,6 +1244,7 @@ export namespace backend {
 	    conflicts: ProfilePackageImportConflict[];
 	    portableSessionAvailable: boolean;
 	    portableSessionProfileCount: number;
+	    portableSessionEncrypted: boolean;
 	    message: string;
 	
 	    static createFrom(source: any = {}) {
@@ -1259,6 +1262,7 @@ export namespace backend {
 	        this.conflicts = this.convertValues(source["conflicts"], ProfilePackageImportConflict);
 	        this.portableSessionAvailable = source["portableSessionAvailable"];
 	        this.portableSessionProfileCount = source["portableSessionProfileCount"];
+	        this.portableSessionEncrypted = source["portableSessionEncrypted"];
 	        this.message = source["message"];
 	    }
 	

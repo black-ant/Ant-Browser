@@ -96,8 +96,9 @@ func (a *App) BackupCreatePackage(input map[string]string) (map[string]interface
 
 	var result map[string]interface{}
 	portableSessionPassword := input["portableSessionPassword"]
+	portableSessionPlain := strings.EqualFold(strings.TrimSpace(input["portableSessionPlain"]), "true") || strings.TrimSpace(input["portableSessionPlain"]) == "1"
 	if len(profileIDs) > 0 {
-		result, err = a.backupExportProfilePackageToPath(packagePath, profileIDs, portableSessionPassword)
+		result, err = a.backupExportProfilePackageToPath(packagePath, profileIDs, portableSessionPassword, portableSessionPlain)
 	} else {
 		result, err = a.backupExportPackageToPath(packagePath)
 	}

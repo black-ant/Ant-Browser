@@ -166,10 +166,10 @@ export async function fetchAllTags(): Promise<string[]> {
   return Array.from(tags).sort()
 }
 
-export async function exportBrowserProfilePackage(profileIds: string[], portableSessionPassword = ''): Promise<BrowserProfilePackageExportResult> {
+export async function exportBrowserProfilePackage(profileIds: string[], portableSessionPassword = '', portableSessionPlain = false): Promise<BrowserProfilePackageExportResult> {
   const bindings: any = await getBindings()
   if (bindings?.BrowserProfilePackageExportWithOptions) {
-    return await bindings.BrowserProfilePackageExportWithOptions(profileIds, { portableSessionPassword })
+    return await bindings.BrowserProfilePackageExportWithOptions(profileIds, { portableSessionPassword, portableSessionPlain })
   }
   if (bindings?.BrowserProfilePackageExport) {
     if (portableSessionPassword) {

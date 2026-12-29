@@ -86,6 +86,7 @@ export async function createBackupPackage(
   destinations: BackupDestinationSelection,
   profileIds: string[] = [],
   portableSessionPassword = '',
+  portableSessionPlain = false,
 ): Promise<BackupActionResult> {
   const bindings: any = await getBindings()
   if (!bindings?.BackupCreatePackage) {
@@ -102,6 +103,9 @@ export async function createBackupPackage(
   }
   if (portableSessionPassword) {
     payload.portableSessionPassword = portableSessionPassword
+  }
+  if (portableSessionPlain) {
+    payload.portableSessionPlain = 'true'
   }
   return (await bindings.BackupCreatePackage(payload)) || {}
 }
