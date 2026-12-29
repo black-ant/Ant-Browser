@@ -32,6 +32,8 @@ export interface CoreDownloadForm {
   url: string
   proxyMode: string
   proxyId: string
+  channelUrl: string
+  releaseTag: string
   mode?: 'download' | 'redownload'
 }
 

@@ -136,6 +136,8 @@ export function BrowserCoreDelete(arg1:string):Promise<void>;
 
 export function BrowserCoreDownload(arg1:string,arg2:string,arg3:string):Promise<void>;
 
+export function BrowserCoreDownloadChannels():Promise<Array<backend.CoreDownloadChannel>>;
+
 export function BrowserCoreExtendedInfo():Promise<Array<browser.CoreExtendedInfo>>;
 
 export function BrowserCoreImportLocal():Promise<config.BrowserCore>;
@@ -145,6 +147,8 @@ export function BrowserCoreImportLocalDirectory():Promise<config.BrowserCore>;
 export function BrowserCoreList():Promise<Array<config.BrowserCore>>;
 
 export function BrowserCoreRedownload(arg1:string,arg2:string,arg3:string):Promise<void>;
+
+export function BrowserCoreReleaseTags(arg1:string,arg2:string):Promise<backend.CoreReleaseTagsResult>;
 
 export function BrowserCoreSave(arg1:browser.CoreInput):Promise<void>;
 

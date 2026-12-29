@@ -9,6 +9,11 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
+// SystemProxy 对外暴露系统代理读取，供内核下载/版本扫描共用同一代理来源。
+func SystemProxy() (string, error) {
+	return readSystemProxy()
+}
+
 // readSystemProxy 从 Windows 注册表读取当前系统代理（WinINet，Clash 会写这里）。
 // 返回格式如 "http://host:port" 或 "socks5://host:port"。
 func readSystemProxy() (string, error) {

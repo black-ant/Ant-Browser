@@ -3,15 +3,28 @@ import { FolderOpen } from 'lucide-react'
 import { Badge, Button, Card, ConfirmModal, Table, toast } from '../../../shared/components'
 import type { TableColumn } from '../../../shared/components/Table'
 import type { BrowserCore, BrowserCoreInput, BrowserCoreValidateResult, BrowserSettings, BrowserCoreExtended, BrowserProxy } from '../types'
-import { fetchBrowserCores, saveBrowserCore, deleteBrowserCore, setDefaultBrowserCore, validateBrowserCorePath, openCorePath, fetchBrowserSettings, saveBrowserSettings, fetchCoreExtendedInfo, scanBrowserCores, importLocalBrowserCore, BrowserCoreDownload, fetchBrowserProxies, redownloadBrowserCore } from '../api'
-import { Environment, EventsOn, EventsOff } from '../../../wailsjs/runtime/runtime'
+import { fetchBrowserCores, saveBrowserCore, deleteBrowserCore, setDefaultBrowserCore, validateBrowserCorePath, openCorePath, fetchBrowserSettings, saveBrowserSettings, fetchCoreExtendedInfo, scanBrowserCores, importLocalBrowserCore, BrowserCoreDownload, fetchBrowserProxies, redownloadBrowserCore, fetchCoreDownloadChannels, fetchCoreReleaseTags } from '../api'
+import type { CoreDownloadChannelInfo, CoreReleaseTagInfo } from '../api'
+import { EventsOn, EventsOff } from '../../../wailsjs/runtime/runtime'
 import { CoreDownloadModal } from './coreManagement/CoreDownloadModal'
 import { CoreEditModal } from './coreManagement/CoreEditModal'
 import { CoreSettingsCard } from './coreManagement/CoreSettingsCard'
 import { CoreSettingsModal } from './coreManagement/CoreSettingsModal'
-import { fetchCoreDownloadRecommendation } from './coreManagement/coreDownloadRecommendation'
-import type { CoreDownloadRecommendation } from './coreManagement/coreDownloadRecommendation'
+import { FINGERPRINT_CHROMIUM_RELEASES_URL } from './coreManagement/coreDownloadRecommendation'
 import type { CoreDisplayInfo, CoreDownloadForm, CoreDownloadProgress, CoreEditForm, CoreSettingsForm } from './coreManagement.types'
+
+const CUSTOM_CHANNELS_STORAGE_KEY = 'ant.coreDownloadCustomChannels'
+
+function loadCustomChannels(): CoreDownloadChannelInfo[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_CHANNELS_STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
 
 export function CoreManagementPage() {
   const [cores, setCores] = useState<BrowserCore[]>([])
@@ -62,11 +75,13 @@ export function CoreManagementPage() {
 
   // 内核下载
   const [downloadModalOpen, setDownloadModalOpen] = useState(false)
-  const [downloadForm, setDownloadForm] = useState<CoreDownloadForm>({ name: '', url: '', proxyMode: 'system', proxyId: '', mode: 'download' })
+  const [downloadForm, setDownloadForm] = useState<CoreDownloadForm>({ name: '', url: '', proxyMode: 'system', proxyId: '', channelUrl: FINGERPRINT_CHROMIUM_RELEASES_URL, releaseTag: '', mode: 'download' })
   const [downloadProgress, setDownloadProgress] = useState<CoreDownloadProgress | null>(null)
-  const [downloadRecommendation, setDownloadRecommendation] = useState<CoreDownloadRecommendation | null>(null)
-  const [downloadRecommendationLoading, setDownloadRecommendationLoading] = useState(false)
-  const [downloadRecommendationError, setDownloadRecommendationError] = useState('')
+  const [downloadChannels, setDownloadChannels] = useState<CoreDownloadChannelInfo[]>([])
+  const [releaseTags, setReleaseTags] = useState<CoreReleaseTagInfo[]>([])
+  const [targetLabel, setTargetLabel] = useState('')
+  const [tagsLoading, setTagsLoading] = useState(false)
+  const [tagsError, setTagsError] = useState('')
   const [importProgress, setImportProgress] = useState<CoreDownloadProgress | null>(null)
   const [proxies, setProxies] = useState<BrowserProxy[]>([])
 
@@ -302,50 +317,120 @@ export function CoreManagementPage() {
     }
   }
 
-  const loadCoreDownloadRecommendation = async () => {
-    setDownloadRecommendationLoading(true)
-    setDownloadRecommendationError('')
+  const resolveDownloadProxy = (form: CoreDownloadForm): string => {
+    if (form.proxyMode === 'system') return '__system__'
+    if (form.proxyMode === 'direct') return '__direct__'
+    const proxyProfile = proxies.find(p => p.proxyId === form.proxyId)
+    return proxyProfile?.proxyConfig || form.proxyId
+  }
+
+  const scanReleaseTags = async (channelUrl: string, proxyConfig: string) => {
+    setTagsLoading(true)
+    setTagsError('')
+    setReleaseTags([])
     try {
-      let runtimeEnv: { platform?: string; arch?: string } | null = null
-      try {
-        runtimeEnv = await Environment()
-      } catch {
-        runtimeEnv = null
+      const result = await fetchCoreReleaseTags(channelUrl, proxyConfig)
+      setTargetLabel(result.targetLabel || '')
+      setReleaseTags(result.tags || [])
+      if ((result.tags || []).length === 0) {
+        setTagsError('当前渠道没有匹配当前系统的可用版本')
       }
-      const recommendation = await fetchCoreDownloadRecommendation(runtimeEnv)
-      setDownloadRecommendation(recommendation)
-      if (!recommendation) {
-        setDownloadRecommendationError('当前环境没有可自动解压的 Release 压缩包')
-        return
-      }
-      setDownloadForm(prev => ({
-        ...prev,
-        url: prev.url.trim() ? prev.url : recommendation.downloadUrl,
-      }))
     } catch (error: any) {
-      setDownloadRecommendation(null)
-      setDownloadRecommendationError(error?.message || '获取推荐地址失败')
+      setTagsError(error?.message || '扫描渠道版本失败')
+      setTargetLabel('')
     } finally {
-      setDownloadRecommendationLoading(false)
+      setTagsLoading(false)
+    }
+  }
+
+  const handleSelectChannel = (channelUrl: string) => {
+    setDownloadForm(prev => ({ ...prev, channelUrl, releaseTag: '', url: '' }))
+    void scanReleaseTags(channelUrl, resolveDownloadProxy(downloadForm))
+  }
+
+  const handleSelectTag = (tag: CoreReleaseTagInfo) => {
+    setDownloadForm(prev => ({
+      ...prev,
+      releaseTag: tag.tag,
+      url: tag.downloadUrl,
+      name: prev.mode === 'redownload' ? prev.name : (prev.name.trim() ? prev.name : (tag.namePlaceholder.replace(/^例如:\s*/, '') || '')),
+    }))
+  }
+
+  const handleAddChannel = (channel: CoreDownloadChannelInfo) => {
+    setDownloadChannels(prev => {
+      const next = prev.some(c => c.releasesUrl === channel.releasesUrl) ? prev : [...prev, channel]
+      try {
+        const customs = next.filter(c => !c.isDefault)
+        localStorage.setItem(CUSTOM_CHANNELS_STORAGE_KEY, JSON.stringify(customs))
+      } catch { /* ignore storage error */ }
+      return next
+    })
+  }
+
+  const handleRefreshTags = () => {
+    void scanReleaseTags(downloadForm.channelUrl, resolveDownloadProxy(downloadForm))
+  }
+
+  const handleProxyChange = (proxyMode: string, proxyId: string) => {
+    const nextForm: CoreDownloadForm = { ...downloadForm, proxyMode, proxyId }
+    void scanReleaseTags(nextForm.channelUrl, resolveDownloadProxy(nextForm))
+  }
+
+  const prepareDownloadChannels = async () => {
+    try {
+      const builtIn = await fetchCoreDownloadChannels()
+      const customs = loadCustomChannels()
+      const merged = [...builtIn]
+      for (const item of customs) {
+        if (!merged.some(c => c.releasesUrl === item.releasesUrl)) merged.push(item)
+      }
+      setDownloadChannels(merged)
+      return merged
+    } catch {
+      const customs = loadCustomChannels()
+      const fallback: CoreDownloadChannelInfo[] = [{
+        id: 'fingerprint-chromium',
+        name: 'Fingerprint Chromium (adryfish)',
+        releasesUrl: FINGERPRINT_CHROMIUM_RELEASES_URL,
+        repo: 'adryfish/fingerprint-chromium',
+        isDefault: true,
+      }, ...customs]
+      setDownloadChannels(fallback)
+      return fallback
     }
   }
 
   const handleOpenDownload = () => {
-    setDownloadForm({ name: '', url: '', proxyMode: 'system', proxyId: '', mode: 'download' })
+    const initialChannel = downloadChannels.find(c => c.isDefault)?.releasesUrl || FINGERPRINT_CHROMIUM_RELEASES_URL
+    setDownloadForm({ name: '', url: '', proxyMode: 'system', proxyId: '', channelUrl: initialChannel, releaseTag: '', mode: 'download' })
     setDownloadProgress(null)
-    setDownloadRecommendation(null)
-    setDownloadRecommendationError('')
+    setReleaseTags([])
+    setTargetLabel('')
+    setTagsError('')
     setDownloadModalOpen(true)
-    void loadCoreDownloadRecommendation()
+    void (async () => {
+      const channels = await prepareDownloadChannels()
+      const channel = channels.find(c => c.isDefault)?.releasesUrl || FINGERPRINT_CHROMIUM_RELEASES_URL
+      setDownloadForm(prev => ({ ...prev, channelUrl: channel }))
+      void scanReleaseTags(channel, '__system__')
+    })()
   }
 
   const handleRedownload = (record: CoreDisplayInfo) => {
-    setDownloadForm({ coreId: record.coreId, name: record.coreName, url: '', proxyMode: 'system', proxyId: '', mode: 'redownload' })
+    const initialChannel = downloadChannels.find(c => c.isDefault)?.releasesUrl || FINGERPRINT_CHROMIUM_RELEASES_URL
+    setDownloadForm({ coreId: record.coreId, name: record.coreName, url: '', proxyMode: 'system', proxyId: '', channelUrl: initialChannel, releaseTag: '', mode: 'redownload' })
     setDownloadProgress(null)
-    setDownloadRecommendation(null)
-    setDownloadRecommendationError('')
+    setReleaseTags([])
+    setTargetLabel('')
+    setTagsError('')
     setDownloadModalOpen(true)
-    void loadCoreDownloadRecommendation()
+    void (async () => {
+      const channels = await prepareDownloadChannels()
+      const channel = channels.find(c => c.isDefault)?.releasesUrl || FINGERPRINT_CHROMIUM_RELEASES_URL
+      setDownloadForm(prev => ({ ...prev, channelUrl: channel }))
+      void scanReleaseTags(channel, '__system__')
+    })()
   }
 
   // 保存内核
@@ -427,19 +512,7 @@ export function CoreManagementPage() {
     }
     setDownloadProgress({ phase: 'starting', progress: 0, message: '准备下载...' })
     try {
-      // 在这儿我们需要从 proxies 中寻找匹配到的代理设定，如果有则传过去的 url
-      let targetProxy = ''
-      if (downloadForm.proxyMode === 'system') {
-        targetProxy = '__system__'
-      } else if (downloadForm.proxyMode === 'direct') {
-        targetProxy = '__direct__'
-      } else {
-        const proxyProfile = proxies.find(p => p.proxyId === downloadForm.proxyId)
-        targetProxy = downloadForm.proxyId
-        if (proxyProfile && proxyProfile.proxyConfig) {
-          targetProxy = proxyProfile.proxyConfig
-        }
-      }
+      const targetProxy = resolveDownloadProxy(downloadForm)
 
       if (downloadForm.mode === 'redownload') {
         await redownloadBrowserCore(downloadForm.coreId || '', downloadForm.url.trim(), targetProxy)
@@ -569,13 +642,19 @@ export function CoreManagementPage() {
         open={downloadModalOpen}
         form={downloadForm}
         progress={downloadProgress}
-        recommendation={downloadRecommendation}
-        recommendationLoading={downloadRecommendationLoading}
-        recommendationError={downloadRecommendationError}
+        channels={downloadChannels}
+        releaseTags={releaseTags}
+        targetLabel={targetLabel}
+        tagsLoading={tagsLoading}
+        tagsError={tagsError}
         proxies={proxies}
         setForm={setDownloadForm}
         setProgress={setDownloadProgress}
-        onRefreshRecommendation={loadCoreDownloadRecommendation}
+        onSelectChannel={handleSelectChannel}
+        onSelectTag={handleSelectTag}
+        onProxyChange={handleProxyChange}
+        onRefreshTags={handleRefreshTags}
+        onAddChannel={handleAddChannel}
         onClose={() => setDownloadModalOpen(false)}
         onStart={handleStartDownloadCore}
       />

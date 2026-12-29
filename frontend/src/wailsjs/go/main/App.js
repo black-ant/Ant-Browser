@@ -254,6 +254,10 @@ export function BrowserCoreDownload(arg1, arg2, arg3) {
   return window['go']['main']['App']['BrowserCoreDownload'](arg1, arg2, arg3);
 }
 
+export function BrowserCoreDownloadChannels() {
+  return window['go']['main']['App']['BrowserCoreDownloadChannels']();
+}
+
 export function BrowserCoreExtendedInfo() {
   return window['go']['main']['App']['BrowserCoreExtendedInfo']();
 }
@@ -272,6 +276,10 @@ export function BrowserCoreList() {
 
 export function BrowserCoreRedownload(arg1, arg2, arg3) {
   return window['go']['main']['App']['BrowserCoreRedownload'](arg1, arg2, arg3);
+}
+
+export function BrowserCoreReleaseTags(arg1, arg2) {
+  return window['go']['main']['App']['BrowserCoreReleaseTags'](arg1, arg2);
 }
 
 export function BrowserCoreSave(arg1) {

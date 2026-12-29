@@ -97,6 +97,54 @@ export async function redownloadBrowserCore(coreId: string, url: string, proxyCo
   return true
 }
 
+export interface CoreDownloadChannelInfo {
+  id: string
+  name: string
+  releasesUrl: string
+  repo: string
+  isDefault: boolean
+}
+
+export interface CoreReleaseTagInfo {
+  tag: string
+  name: string
+  assetName: string
+  downloadUrl: string
+  releasesUrl: string
+  publishedAt: string
+  prerelease: boolean
+  namePlaceholder: string
+}
+
+export interface CoreReleaseTagsResultInfo {
+  channel: string
+  repo: string
+  targetLabel: string
+  tags: CoreReleaseTagInfo[]
+}
+
+export async function fetchCoreDownloadChannels(): Promise<CoreDownloadChannelInfo[]> {
+  const bindings: any = await getBindings()
+  if (bindings?.BrowserCoreDownloadChannels) {
+    return await bindings.BrowserCoreDownloadChannels() || []
+  }
+  return [{
+    id: 'fingerprint-chromium',
+    name: 'Fingerprint Chromium (adryfish)',
+    releasesUrl: 'https://github.com/adryfish/fingerprint-chromium/releases',
+    repo: 'adryfish/fingerprint-chromium',
+    isDefault: true,
+  }]
+}
+
+export async function fetchCoreReleaseTags(channelUrl: string, proxyConfig?: string): Promise<CoreReleaseTagsResultInfo> {
+  const bindings: any = await getBindings()
+  if (bindings?.BrowserCoreReleaseTags) {
+    return await bindings.BrowserCoreReleaseTags(channelUrl, proxyConfig || '')
+  }
+  throw new Error('当前环境不支持扫描渠道版本')
+}
+
 export async function openCorePath(corePath: string): Promise<boolean> {
   const bindings: any = await getBindings()
   if (bindings?.OpenCorePath) {
