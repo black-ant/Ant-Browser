@@ -3,6 +3,13 @@
 
 Unicode True
 
+; 压缩器必须在任何数据/插件数据写入之前设置（nsExec 等插件数据会在解析调用时写入）。
+!ifdef BESTCOMPRESSION
+  SetCompressor /SOLID lzma
+!else
+  SetCompressor lzma
+!endif
+
 !ifndef VERSION
   !define VERSION "1.9.5"
 !endif
@@ -431,11 +438,6 @@ Name "${PRODUCT_NAME} ${VERSION}"
 OutFile "..\publish\output\AntBrowser-Setup-${VERSION}.exe"
 InstallDir "${INSTALL_DIR_USER}"
 RequestExecutionLevel user
-!ifdef BESTCOMPRESSION
-  SetCompressor /SOLID lzma
-!else
-  SetCompressor lzma
-!endif
 
 !define MUI_ICON "..\build\windows\icon.ico"
 !define MUI_UNICON "..\build\windows\icon.ico"
