@@ -25,6 +25,10 @@ const (
 	updateWaiterElevatedReadyTimeout = 30 * time.Second
 
 	errorCancelled = syscall.Errno(1223)
+
+	// SEE_MASK_NOCLOSEPROCESS 让 ShellExecuteEx 返回提权进程句柄，
+	// 等待脚本未就绪时可以及时终止并清理，避免残留进程与下一次重试叠加。
+	seeMaskNoCloseProcess = 0x00000040
 )
 
 // shellExecuteInfo 对应 Win32 SHELLEXECUTEINFOW，用于以 runas 动词请求 UAC 提权。
@@ -64,6 +68,14 @@ function Write-Log([string]$Message) {
     "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] $Message" | Out-File -LiteralPath $logPath -Append -Encoding utf8
 }
 Write-Log "waiter started: pid=$TargetPid installer=$Installer relaunch=$RelaunchPath"
+# 提权启动的控制台会忽略 ShellExecuteEx 的 SW_HIDE，这里显式隐藏窗口，避免界面停留在蓝色 PowerShell。
+try {
+    if (-not ('AntUpdateNative.Win32' -as [type])) {
+        Add-Type -Namespace AntUpdateNative -Name Win32 -MemberDefinition '[DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow(); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);' -ErrorAction Stop
+    }
+    $consoleHandle = [AntUpdateNative.Win32]::GetConsoleWindow()
+    if ($consoleHandle -ne [IntPtr]::Zero) { [void][AntUpdateNative.Win32]::ShowWindow($consoleHandle, 0) }
+} catch {}
 $deadline = (Get-Date).AddMinutes(30)
 while ((Get-Process -Id $TargetPid -ErrorAction SilentlyContinue) -and ((Get-Date) -lt $deadline)) {
     Start-Sleep -Milliseconds 400
@@ -92,6 +104,9 @@ for ($attempt = 1; $attempt -le 3; $attempt++) {
         }
         Write-Log "silent install finished (attempt $attempt) exit=$($proc.ExitCode)"
         if ($proc.ExitCode -eq 0) { $silentOk = $true; break }
+        # 非 0 退出码属于确定性失败（残留进程/权限/凭据迁移等），继续重试只会重复启动安装器。
+        Write-Log "silent install aborted with exit=$($proc.ExitCode), stop retrying"
+        break
     } catch {
         Write-Log "silent install failed (attempt $attempt): $($_.Exception.Message)"
         Start-Sleep -Seconds 2
@@ -125,11 +140,32 @@ if ($installStuck) {
 }
 
 if ($RelaunchPath -and (Test-Path -LiteralPath $RelaunchPath)) {
+    $relaunchStarted = $false
     try {
-        Start-Process -FilePath $RelaunchPath -ErrorAction Stop
-        Write-Log "application relaunched: $RelaunchPath"
+        $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+        if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+            # 提权进程直接拉起会让新版本一直以管理员身份运行；先经 explorer 交回普通用户桌面，失败再回退直接启动。
+            $explorerArgs = '"' + $RelaunchPath + '"'
+            Start-Process -FilePath "explorer.exe" -ArgumentList $explorerArgs -ErrorAction Stop
+            Start-Sleep -Seconds 2
+            $relaunchName = [System.IO.Path]::GetFileNameWithoutExtension($RelaunchPath)
+            if (Get-Process -Name $relaunchName -ErrorAction SilentlyContinue) {
+                $relaunchStarted = $true
+                Write-Log "application relaunch requested via explorer (non-elevated): $RelaunchPath"
+            } else {
+                Write-Log "explorer relaunch did not start process, falling back to direct start"
+            }
+        }
     } catch {
-        Write-Log "relaunch failed: $($_.Exception.Message)"
+        Write-Log "de-elevated relaunch failed: $($_.Exception.Message)"
+    }
+    if (-not $relaunchStarted) {
+        try {
+            Start-Process -FilePath $RelaunchPath -ErrorAction Stop
+            Write-Log "application relaunched: $RelaunchPath"
+        } catch {
+            Write-Log "relaunch failed: $($_.Exception.Message)"
+        }
     }
 }
 Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
@@ -162,13 +198,21 @@ exit 0
 	// 以 UAC 提权启动等待脚本。这样安装器也继承管理员令牌，能关闭以管理员权限运行的旧进程、
 	// 写入 Program Files，且不会因权限不足在静默安装时弹 MessageBox 阻塞。
 	if needsElevatedUpdateWaiter(relaunchPath) {
-		if err := startElevatedUpdateWaiter(psArgs); err != nil {
+		handle, err := startElevatedUpdateWaiter(psArgs)
+		if err != nil {
 			_ = os.Remove(scriptPath)
 			return err
 		}
 		if err := waitUpdateWaiterLog(logPath, updateWaiterElevatedReadyTimeout); err != nil {
+			terminateUpdateWaiter(handle)
+			if handle != 0 {
+				_ = windows.CloseHandle(handle)
+			}
 			_ = os.Remove(scriptPath)
 			return err
+		}
+		if handle != 0 {
+			_ = windows.CloseHandle(handle)
 		}
 		return nil
 	}
@@ -246,21 +290,22 @@ func machineInstallLocationMatches(installDir string) bool {
 // startElevatedUpdateWaiter 以 runas 动词请求 UAC 提权启动等待脚本。
 // ShellExecuteEx 会等待 UAC 授权完成：用户点“是”后返回并已拉起提权进程；
 // 用户取消或权限不足时返回明确错误，调用方据此取消退出安装。
-func startElevatedUpdateWaiter(psArgs []string) error {
+func startElevatedUpdateWaiter(psArgs []string) (windows.Handle, error) {
 	verb, err := windows.UTF16PtrFromString("runas")
 	if err != nil {
-		return err
+		return 0, err
 	}
 	file, err := windows.UTF16PtrFromString("powershell.exe")
 	if err != nil {
-		return err
+		return 0, err
 	}
 	params, err := windows.UTF16PtrFromString(joinWindowsCommandLine(psArgs))
 	if err != nil {
-		return err
+		return 0, err
 	}
 	info := &shellExecuteInfo{
 		CbSize:       uint32(unsafe.Sizeof(shellExecuteInfo{})),
+		fMask:        seeMaskNoCloseProcess,
 		LpVerb:       verb,
 		LpFile:       file,
 		LpParameters: params,
@@ -269,11 +314,19 @@ func startElevatedUpdateWaiter(psArgs []string) error {
 	result, _, callErr := procShellExecuteExW.Call(uintptr(unsafe.Pointer(info)))
 	if result == 0 {
 		if callErr == errorCancelled {
-			return fmt.Errorf("自动更新需要管理员权限以关闭旧进程并完成安装，已取消 UAC 授权；请重试或手动以管理员身份运行安装包")
+			return 0, fmt.Errorf("自动更新需要管理员权限以关闭旧进程并完成安装，已取消 UAC 授权；请重试或手动以管理员身份运行安装包")
 		}
-		return fmt.Errorf("请求管理员权限启动安装等待脚本失败: %w", callErr)
+		return 0, fmt.Errorf("请求管理员权限启动安装等待脚本失败: %w", callErr)
 	}
-	return nil
+	return windows.Handle(info.HProcess), nil
+}
+
+// terminateUpdateWaiter 回收未就绪的提权等待脚本，避免超时后残留进程在用户重试时叠加。
+func terminateUpdateWaiter(handle windows.Handle) {
+	if handle == 0 {
+		return
+	}
+	_ = windows.TerminateProcess(handle, 1)
 }
 
 // joinWindowsCommandLine 按 Windows 命令行转义规则拼接参数，避免带空格路径被截断。

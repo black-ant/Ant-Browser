@@ -88,7 +88,8 @@ Unicode True
   GetTempFileName $3
   Delete $3
   DetailPrint "正在强制结束安装目录中的运行进程: $INSTDIR"
-  ExecWait '"${POWERSHELL_EXE}" -NoProfile -ExecutionPolicy Bypass -File "$0" -InstallDir "$INSTDIR" -ExcludePath "${EXCLUDE}" -ResultFile "$3" -WaitMs 4000 -ForceKill' $2
+  nsExec::ExecToLog '"${POWERSHELL_EXE}" -NoProfile -ExecutionPolicy Bypass -File "$0" -InstallDir "$INSTDIR" -ExcludePath "${EXCLUDE}" -ResultFile "$3" -WaitMs 4000 -ForceKill'
+  Pop $2
   Delete $0
   Delete $3
 !macroend
@@ -123,7 +124,8 @@ retry_powershell:
   DetailPrint "检查安装目录中的运行进程: $INSTDIR"
   ; $EXEPATH 是安装器自身路径：用户把安装包放在安装目录内运行时，
   ; 不能把自己误判成“仍在运行的旧进程”。$3 接收残留进程清单。
-  ExecWait '"${POWERSHELL_EXE}" -NoProfile -ExecutionPolicy Bypass -File "$0" -InstallDir "$INSTDIR" -ExcludePath "$EXEPATH" -ResultFile "$3" -WaitMs 4000' $2
+  nsExec::ExecToLog '"${POWERSHELL_EXE}" -NoProfile -ExecutionPolicy Bypass -File "$0" -InstallDir "$INSTDIR" -ExcludePath "$EXEPATH" -ResultFile "$3" -WaitMs 4000'
+  Pop $2
   Delete $0
 
   ${If} $2 == 0
@@ -154,7 +156,11 @@ install_abort:
   Abort "安装已取消：安装目录中的旧进程仍未退出。"
 
 fallback_taskkill:
+  IfSilent silent_fallback_abort
   MessageBox MB_OK|MB_ICONSTOP "无法安全检查安装目录中的运行进程。为避免强制中断，安装已取消。"
+  Abort "安装已取消：无法安全检查安装目录中的运行进程。"
+
+silent_fallback_abort:
   Abort "安装已取消：无法安全检查安装目录中的运行进程。"
 
 done:
@@ -177,7 +183,8 @@ retry_powershell:
 
   DetailPrint "检查安装目录中的运行进程: $INSTDIR"
   ; $EXEPATH 是卸载器自身路径，避免把自己误判成残留进程。
-  ExecWait '"${POWERSHELL_EXE}" -NoProfile -ExecutionPolicy Bypass -File "$0" -InstallDir "$INSTDIR" -ExcludePath "$INSTDIR\Uninstall.exe;$EXEPATH" -ResultFile "$3" -WaitMs 4000' $2
+  nsExec::ExecToLog '"${POWERSHELL_EXE}" -NoProfile -ExecutionPolicy Bypass -File "$0" -InstallDir "$INSTDIR" -ExcludePath "$INSTDIR\Uninstall.exe;$EXEPATH" -ResultFile "$3" -WaitMs 4000'
+  Pop $2
   Delete $0
 
   ${If} $2 == 0
@@ -217,7 +224,8 @@ FunctionEnd
 Function RegisterDiagnosticsWatcher
   IfFileExists "$INSTDIR\data\diagnostics\install-ant-chrome-diagnostics-watcher.ps1" 0 done
   DetailPrint "Registering read-only diagnostics watcher"
-  ExecWait '"${POWERSHELL_EXE}" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\data\diagnostics\install-ant-chrome-diagnostics-watcher.ps1" -InstallDir "$INSTDIR"' $0
+  nsExec::ExecToLog '"${POWERSHELL_EXE}" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\data\diagnostics\install-ant-chrome-diagnostics-watcher.ps1" -InstallDir "$INSTDIR"'
+  Pop $0
   ${If} $0 == 0
     DetailPrint "Diagnostics watcher registered"
   ${Else}
@@ -229,7 +237,8 @@ FunctionEnd
 Function un.UnregisterDiagnosticsWatcher
   IfFileExists "$INSTDIR\data\diagnostics\install-ant-chrome-diagnostics-watcher.ps1" 0 done
   DetailPrint "Removing read-only diagnostics watcher"
-  ExecWait '"${POWERSHELL_EXE}" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\data\diagnostics\install-ant-chrome-diagnostics-watcher.ps1" -InstallDir "$INSTDIR" -Uninstall' $0
+  nsExec::ExecToLog '"${POWERSHELL_EXE}" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\data\diagnostics\install-ant-chrome-diagnostics-watcher.ps1" -InstallDir "$INSTDIR" -Uninstall'
+  Pop $0
 done:
 FunctionEnd
 
@@ -255,7 +264,9 @@ legacy_use_current_install:
   Goto legacy_done
 
 legacy_failed:
+  IfSilent legacy_failed_silent
   MessageBox MB_ICONSTOP|MB_OK "Could not preserve the legacy backup credentials. Installation is cancelled to prevent OpenList / S3 Token loss."
+legacy_failed_silent:
   Abort "Installation cancelled: legacy backup credential migration failed."
 
 legacy_done:
@@ -276,7 +287,9 @@ Function un.PreserveLegacyBackupLocalConfig
   Goto done
 
 preserve_failed:
+  IfSilent preserve_failed_silent
   MessageBox MB_ICONSTOP|MB_OK "无法保存旧版本地备份凭据：$APPDATA\${PRODUCT_NAME}\backup.local.yaml。为避免 OpenList / S3 Token 丢失，卸载已取消。请检查该目录权限后重试。"
+preserve_failed_silent:
   Abort "卸载已取消：旧版本地备份凭据迁移失败。"
 
 done:
@@ -331,8 +344,8 @@ elevationRequired:
     ; 上一轮提权重启仍未拿到管理员令牌（用户取消了 UAC 或选了标准账户）。
     ; 清掉标记，让下次运行可以重新尝试，本次明确中止。
     Delete "${ELEVATE_FLAG_INSTALL}"
-    MessageBox MB_ICONSTOP|MB_OK "升级旧版本安装需要管理员权限。$\r$\n$\r$\n请右键安装程序选择“以管理员身份运行”，或在 UAC 提示中选择管理员账户。"
-    Quit
+    Call ReportInstallElevationFailure
+    Return
   ${EndIf}
 
   FileOpen $2 "${ELEVATE_FLAG_INSTALL}" w
@@ -340,7 +353,25 @@ elevationRequired:
   ; 保留启动参数（尤其是 /S 静默标志）：自动更新会以 /S 拉起安装包，
   ; 若提权重启时丢掉参数，提权后的实例就会变成可见安装向导并阻塞等待用户操作。
   ${GetParameters} $3
+  ClearErrors
   ExecShell "runas" "$EXEPATH" "$3"
+  IfErrors elevation_launch_failed
+  Quit
+
+elevation_launch_failed:
+  ; UAC 被取消或提权启动失败：清理标记并返回非 0 退出码，避免残留标记拦截下一次安装
+  Delete "${ELEVATE_FLAG_INSTALL}"
+  SetErrorLevel 2
+  Quit
+FunctionEnd
+
+Function ReportInstallElevationFailure
+  IfSilent report_install_elevation_silent
+  MessageBox MB_ICONSTOP|MB_OK "升级旧版本安装需要管理员权限。$\r$\n$\r$\n请右键安装程序选择“以管理员身份运行”，或在 UAC 提示中选择管理员账户。"
+  Quit
+
+report_install_elevation_silent:
+  SetErrorLevel 2
   Quit
 FunctionEnd
 
