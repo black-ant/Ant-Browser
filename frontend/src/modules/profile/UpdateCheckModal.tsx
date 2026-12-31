@@ -1,13 +1,15 @@
-import { CheckCircle2, Download, ExternalLink, FolderOpen } from 'lucide-react'
+import { CheckCircle2, Download, ExternalLink, FolderOpen, RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, ConfirmModal, FormItem, Input, Modal, Progress, Select, toast } from '../../shared/components'
-import { EventsOn, Quit } from '../../wailsjs/runtime/runtime'
+import { EventsOn } from '../../wailsjs/runtime/runtime'
+import { ForceQuit } from '../../wailsjs/go/main/App'
 import { useLayoutStore } from '../../store/layoutStore'
 import {
   applyAppUpdate,
   checkAppUpdateVersion,
   downloadAppUpdateWithChannel,
   getDownloadedAppUpdate,
+  openDefaultDownloadFolder,
   openUpdatePackageLocation,
 } from './api'
 import { ProxyNodeSelect } from './ProxyNodeSelect'
@@ -87,6 +89,8 @@ export function UpdateCheckModal({ open, onClose, currentVersion }: UpdateCheckM
       return
     }
     setChecking(true)
+    // 切通道/重新检查时先清掉上一次的结果，避免“检查中”还显示旧通道的版本和选项。
+    setInfo(null)
     try {
       const result = await checkAppUpdateVersion(selection.proxyConfig, selection.proxyID, channel, checkVersion)
       setInfo(result)
@@ -162,7 +166,7 @@ export function UpdateCheckModal({ open, onClose, currentVersion }: UpdateCheckM
 
   const startDownload = async (autoInstall: boolean) => {
     if (downloading || installing) return
-    if (!updateAvailable) {
+    if (!canDownload) {
       toast.error('当前没有可下载的更新')
       return
     }
@@ -224,6 +228,17 @@ export function UpdateCheckModal({ open, onClose, currentVersion }: UpdateCheckM
     }
   }
 
+  const handleOpenDownloadFolder = async () => {
+    try {
+      const opened = await openDefaultDownloadFolder()
+      if (!opened) {
+        toast.error('当前环境不支持打开下载文件夹')
+      }
+    } catch (error: any) {
+      toast.error(resolveUpdateError(error, '打开下载文件夹失败'))
+    }
+  }
+
   const handleInstall = async () => {
     if (installing) return
     setInstalling(true)
@@ -234,7 +249,7 @@ export function UpdateCheckModal({ open, onClose, currentVersion }: UpdateCheckM
         return
       }
       toast.success('即将退出并静默安装')
-      window.setTimeout(() => Quit(), 800)
+      window.setTimeout(() => ForceQuit(), 800)
     } catch (error: any) {
       toast.error(resolveUpdateError(error, '准备安装失败'))
       // 安装包可能已被清理，重新读取一次状态，避免按钮继续停在可安装状态。
@@ -247,16 +262,22 @@ export function UpdateCheckModal({ open, onClose, currentVersion }: UpdateCheckM
   }
 
   const updateAvailable = info?.ok === true && info.updateAvailable
+  // 已是最新也允许重新下载安装同版本（重装/验证安装流程），但状态仍显示“已是最新”、不点亮红点。
+  const canDownloadSameVersion =
+    info?.ok === true &&
+    !!info.latestVersion &&
+    normalizeUpdateVersion(info.latestVersion) === normalizeUpdateVersion(currentVersion)
+  const canDownload = updateAvailable || canDownloadSameVersion
   // 本地已下载的包就是当前最新版本时，直接给安装入口，避免重新下载。
   const downloadedMatchesLatest =
     !!downloaded &&
     !!info?.latestVersion &&
     normalizeUpdateVersion(downloaded.version) === normalizeUpdateVersion(info.latestVersion)
-  // 检查失败时也允许安装已下载的包（版本由后端再次校验）；检查成功但已有更新版本时，要求版本匹配。
-  const canInstallDownloaded = !!downloaded && (!info?.ok || (updateAvailable && downloadedMatchesLatest))
-  const canDownloadAndInstall = updateAvailable || canInstallDownloaded
+  // 检查失败时也允许安装已下载的包（版本由后端再次校验）；检查成功时要求版本与最新包匹配。
+  const canInstallDownloaded = !!downloaded && (!info?.ok || (canDownload && downloadedMatchesLatest))
+  const canDownloadAndInstall = canDownload || canInstallDownloaded
   const versionLabel = currentVersion || info?.currentVersion || '未知'
-  const latestVersionLabel = info?.latestVersion
+  const latestVersionLabel = info?.ok && info.latestVersion
     ? `v${info.latestVersion}`
     : checking
       ? '检查中…'
@@ -329,9 +350,23 @@ export function UpdateCheckModal({ open, onClose, currentVersion }: UpdateCheckM
                   </p>
                 </div>
               </div>
-              <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusTone}`}>
-                {statusLabel}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusTone}`}>
+                  {statusLabel}
+                </span>
+                {info && !info.ok ? (
+                  <button
+                    type="button"
+                    title="重新检查"
+                    aria-label="重新检查"
+                    disabled={checking}
+                    onClick={() => { void runCheck() }}
+                    className="rounded p-1 text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-surface)] hover:text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`} />
+                  </button>
+                ) : null}
+              </div>
             </div>
           </div>
 
@@ -431,15 +466,26 @@ export function UpdateCheckModal({ open, onClose, currentVersion }: UpdateCheckM
                   {downloaded.installerPath}
                 </span>
               </div>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="shrink-0"
-                onClick={() => { void handleOpenLocation() }}
-              >
-                <FolderOpen className="h-3.5 w-3.5" />
-                打开地址
-              </Button>
+              <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="shrink-0"
+                  onClick={() => { void handleOpenLocation() }}
+                >
+                  <FolderOpen className="h-3.5 w-3.5" />
+                  打开地址
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="shrink-0"
+                  onClick={() => { void handleOpenDownloadFolder() }}
+                >
+                  <FolderOpen className="h-3.5 w-3.5" />
+                  打开下载文件夹
+                </Button>
+              </div>
             </div>
           ) : downloading || progress?.phase === 'error' ? (
             <div className="rounded-lg border border-[var(--color-border-muted)] px-3 py-2">
@@ -450,7 +496,7 @@ export function UpdateCheckModal({ open, onClose, currentVersion }: UpdateCheckM
               />
               <p className="mt-1 text-xs text-[var(--color-text-muted)]">{progress?.message || '准备下载…'}</p>
             </div>
-          ) : updateAvailable ? (
+          ) : canDownload ? (
             <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--color-border-muted)] px-3 py-2">
               <span className="text-xs text-[var(--color-text-muted)]">尚未下载</span>
               <Button size="sm" variant="secondary" onClick={handleDownloadOnly} loading={downloading}>

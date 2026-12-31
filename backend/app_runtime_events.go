@@ -147,6 +147,11 @@ func (a *App) emitRuntimeEventWithContext(ctx context.Context, eventName string,
 	if ctx == nil {
 		return
 	}
+	// Wails 的 runtime.EventsEmit 在上下文缺少生命周期注入的 "events" 时会 log.Fatalf
+	// （os.Exit，无法 recover）。单测等场景会使用普通 context，这里提前跳过以保证安全。
+	if ctx.Value("events") == nil {
+		return
+	}
 	runtime.EventsEmit(ctx, eventName, optionalData...)
 }
 

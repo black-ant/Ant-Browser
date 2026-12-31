@@ -126,6 +126,26 @@ func TestNextMemberStateSetsNextProbeAtForDegraded(t *testing.T) {
 	}
 }
 
+// 默认恢复阈值为 1：降级成员一次成功即回到 healthy，不再停留在 recovering。
+func TestNextMemberStateDefaultRestoresInOneSuccess(t *testing.T) {
+	policy := MemberHealthPolicy{}.normalized()
+	if policy.RestoreSuccessThreshold != 1 {
+		t.Fatalf("默认恢复阈值 = %d, want 1", policy.RestoreSuccessThreshold)
+	}
+	at := time.Date(2026, 10, 28, 12, 0, 0, 0, time.UTC)
+	degraded := NextMemberState(ProxyVirtualGroupMemberState{State: MemberStateSuspect, ConsecutiveFailures: 1}, probe(false, at), policy)
+	if degraded.State != MemberStateDegraded {
+		t.Fatalf("state = %s, want degraded", degraded.State)
+	}
+	restored := NextMemberState(degraded, probe(true, at.Add(2*time.Minute)), policy)
+	if restored.State != MemberStateHealthy {
+		t.Fatalf("一次成功后 state = %s, want healthy", restored.State)
+	}
+	if restored.NextProbeAt != "" {
+		t.Fatalf("恢复健康后不应有退避探测时间, got %q", restored.NextProbeAt)
+	}
+}
+
 func TestIsMemberStateUsable(t *testing.T) {
 	usable := []MemberHealthState{MemberStateHealthy, MemberStateSuspect}
 	unusable := []MemberHealthState{MemberStateDegraded, MemberStateRecovering, MemberStateUnknown}

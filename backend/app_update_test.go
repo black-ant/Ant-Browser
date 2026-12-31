@@ -11,7 +11,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestCheckForUpdatesDetectsNewRelease(t *testing.T) {
@@ -125,6 +127,36 @@ func TestFetchAppUpdateInfoParsesManifestAssets(t *testing.T) {
 	}
 	if !info.Force || info.NotesURL != "https://example.com/notes" {
 		t.Fatalf("manifest flags = force:%v notes:%q", info.Force, info.NotesURL)
+	}
+}
+
+// 同版本重装：已是最新时仍解析出资产供下载，但 UpdateAvailable 保持 false，不点亮红点。
+func TestFetchAppUpdateInfoSameVersionKeepsAssetsWithoutUpdateAvailable(t *testing.T) {
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(request.URL.Path, "/manifest") {
+			_, _ = writer.Write([]byte(`{"version":"1.9.6","assets":{"windows-amd64":{"name":"setup.exe","sha256":"abc123"}}}`))
+			return
+		}
+		base := strings.TrimSuffix(server.URL, "/")
+		_, _ = writer.Write([]byte(fmt.Sprintf(
+			`[{"tag_name":"v1.9.6","html_url":"https://example.com/release","prerelease":false,"assets":[{"name":"setup.exe","browser_download_url":"%s/setup.exe"},{"name":"update-manifest.json","browser_download_url":"%s/manifest"}]}]`,
+			base, base,
+		)))
+	}))
+	defer server.Close()
+
+	info := fetchAppUpdateInfo(context.Background(), "1.9.6", server.URL, server.Client())
+	if !info.OK || info.UpdateAvailable {
+		t.Fatalf("同版本应保持 OK 且 UpdateAvailable=false，got %+v", info)
+	}
+	if info.LatestVersion != "1.9.6" {
+		t.Fatalf("latestVersion = %q, want 1.9.6", info.LatestVersion)
+	}
+	asset, ok := info.Assets["windows-amd64"]
+	if !ok || asset.SHA256 != "abc123" || !strings.HasSuffix(asset.URL, "/setup.exe") {
+		t.Fatalf("同版本仍应解析出资产，got %+v", asset)
 	}
 }
 
@@ -314,6 +346,36 @@ func TestUpdateHTTPClientRejectsUnknownProxyID(t *testing.T) {
 	}
 }
 
+func TestUpdateHTTPClientWaitsForStartupReady(t *testing.T) {
+	app := &App{config: config.DefaultConfig()}
+	type result struct {
+		err error
+	}
+	resultCh := make(chan result, 1)
+	go func() {
+		client, err := app.updateHTTPClientForSelection(updateCheckTimeout, "", "missing-proxy")
+		if client != nil {
+			client.CloseIdleConnections()
+		}
+		resultCh <- result{err: err}
+	}()
+
+	time.Sleep(50 * time.Millisecond)
+	app.startupReady.Store(true)
+
+	select {
+	case got := <-resultCh:
+		if got.err == nil {
+			t.Fatal("expected unknown proxy id error")
+		}
+		if strings.Contains(got.err.Error(), "后端初始化尚未完成") {
+			t.Fatalf("client should wait for startup readiness, got: %v", got.err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("update client did not return after startup became ready")
+	}
+}
+
 func TestDownloadedUpdateMetadataRoundTrip(t *testing.T) {
 	app := &App{appRoot: t.TempDir()}
 	want := downloadedUpdateInfo{Version: "1.9.6", AssetName: "setup.exe"}
@@ -351,11 +413,13 @@ func TestCompareUpdateVersionsHandlesPrerelease(t *testing.T) {
 
 func newUpdateTestApp(t *testing.T, proxy string) *App {
 	t.Helper()
-	return &App{
+	app := &App{
 		appRoot: t.TempDir(),
 		version: "1.9.6",
 		config:  &config.Config{Update: config.UpdateConfig{Proxy: proxy}},
 	}
+	app.startupReady.Store(true)
+	return app
 }
 
 // 代理配置错误必须在检查阶段明确失败，不能静默回退直连。
@@ -564,9 +628,10 @@ func TestDownloadedUpdateRecoveredAfterRestart(t *testing.T) {
 	}
 }
 
-// 版本已安装或安装包丢失时，不应再提示已下载。
+// 同版本可重装，但版本低于当前版本或安装包丢失时，不应再提示已下载。
 func TestDownloadedUpdateIgnoredWhenUnusable(t *testing.T) {
 	app := newUpdateTestApp(t, "")
+	// 同版本（当前 1.9.6）允许重装，应能识别已下载包。
 	if err := app.saveDownloadedUpdate(downloadedUpdateInfo{Version: "1.9.6", AssetName: "setup.exe"}); err != nil {
 		t.Fatalf("save downloaded update failed: %v", err)
 	}
@@ -577,8 +642,16 @@ func TestDownloadedUpdateIgnoredWhenUnusable(t *testing.T) {
 	if err := os.WriteFile(installerPath, []byte("installer"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if got := app.GetDownloadedAppUpdate(); got == nil || got.Version != "1.9.6" {
+		t.Fatalf("同版本已下载包应可识别，got %+v", got)
+	}
+
+	// 低于当前版本的包视为过期，应忽略。
+	if err := app.saveDownloadedUpdate(downloadedUpdateInfo{Version: "1.9.5", AssetName: "setup.exe"}); err != nil {
+		t.Fatalf("save downloaded update failed: %v", err)
+	}
 	if got := app.GetDownloadedAppUpdate(); got != nil {
-		t.Fatalf("同版本已下载包应被忽略: %+v", got)
+		t.Fatalf("低于当前版本的已下载包应被忽略: %+v", got)
 	}
 
 	if err := app.saveDownloadedUpdate(downloadedUpdateInfo{Version: "1.9.8", AssetName: "setup.exe"}); err != nil {
@@ -741,5 +814,84 @@ func TestDownloadUpdatePackageReportsHTTPError(t *testing.T) {
 	}
 	if saved := app.loadDownloadedUpdate(); saved != nil {
 		t.Fatalf("下载失败仍写入已下载记录: %+v", saved)
+	}
+}
+
+func TestDownloadUpdatePackageResumesAfterInterruptedConnection(t *testing.T) {
+	payload := bytes.Repeat([]byte("ant-update"), 4096)
+	split := len(payload) / 2
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		requestIndex := requests.Add(1)
+		if requestIndex == 1 {
+			if got := request.Header.Get("Range"); got != "" {
+				t.Errorf("first request should not carry Range, got %q", got)
+			}
+			writer.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+			_, _ = writer.Write(payload[:split])
+			if flusher, ok := writer.(http.Flusher); ok {
+				flusher.Flush()
+			}
+			panic(http.ErrAbortHandler)
+		}
+		wantRange := fmt.Sprintf("bytes=%d-", split)
+		if got := request.Header.Get("Range"); got != wantRange {
+			t.Errorf("resume Range = %q, want %q", got, wantRange)
+		}
+		writer.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", split, len(payload)-1, len(payload)))
+		writer.Header().Set("Content-Length", strconv.Itoa(len(payload)-split))
+		writer.WriteHeader(http.StatusPartialContent)
+		_, _ = writer.Write(payload[split:])
+	}))
+	defer server.Close()
+
+	app := &App{appRoot: t.TempDir(), config: config.DefaultConfig()}
+	asset := AppUpdateAsset{Name: "setup.exe", URL: server.URL + "/setup.exe"}
+	err := app.downloadUpdatePackage(context.Background(), "1.9.8-beta.1", asset, server.Client(), func(string, int, string) {})
+	if err != nil {
+		t.Fatalf("resumable download failed: %v", err)
+	}
+	if requests.Load() < 2 {
+		t.Fatalf("request count = %d, want resume request", requests.Load())
+	}
+	got, err := os.ReadFile(app.updateDataPath("updates", "1.9.8-beta.1", "setup.exe"))
+	if err != nil {
+		t.Fatalf("read downloaded package failed: %v", err)
+	}
+	if !bytes.Equal(got, payload) {
+		t.Fatalf("downloaded package mismatch: got %d bytes, want %d", len(got), len(payload))
+	}
+}
+
+// 续传重试成功后若 SHA256 校验失败，必须清理 .part，不能因为之前重试过 keepPartial=true 而留下坏包。
+func TestDownloadUpdatePackageCleansPartialAfterResumeThenChecksumMismatch(t *testing.T) {
+	payload := bytes.Repeat([]byte("bad-update"), 2048)
+	split := len(payload) / 2
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if requests.Add(1) == 1 {
+			writer.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+			_, _ = writer.Write(payload[:split])
+			if flusher, ok := writer.(http.Flusher); ok {
+				flusher.Flush()
+			}
+			panic(http.ErrAbortHandler)
+		}
+		writer.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", split, len(payload)-1, len(payload)))
+		writer.Header().Set("Content-Length", strconv.Itoa(len(payload)-split))
+		writer.WriteHeader(http.StatusPartialContent)
+		_, _ = writer.Write(payload[split:])
+	}))
+	defer server.Close()
+
+	app := newUpdateTestApp(t, "")
+	asset := AppUpdateAsset{Name: "setup.exe", URL: server.URL + "/setup.exe", SHA256: strings.Repeat("0", 64)}
+	err := app.downloadUpdatePackage(context.Background(), "1.9.8-beta.1", asset, server.Client(), func(string, int, string) {})
+	if err == nil || !strings.Contains(err.Error(), "SHA256 不匹配") {
+		t.Fatalf("error = %v, want SHA256 不匹配", err)
+	}
+	partPath := app.updateDataPath("updates", "1.9.8-beta.1", "setup.exe") + ".part"
+	if _, statErr := os.Stat(partPath); !os.IsNotExist(statErr) {
+		t.Fatalf("校验失败仍留下续传临时文件: %v", statErr)
 	}
 }

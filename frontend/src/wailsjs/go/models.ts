@@ -974,8 +974,105 @@ export namespace backend {
 	        this.partitionKey = source["partitionKey"];
 	    }
 	}
+	export class CoreDownloadChannel {
+	    id: string;
+	    name: string;
+	    releasesUrl: string;
+	    repo: string;
+	    isDefault: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new CoreDownloadChannel(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.releasesUrl = source["releasesUrl"];
+	        this.repo = source["repo"];
+	        this.isDefault = source["isDefault"];
+	    }
+	}
+	export class CoreReleaseTag {
+	    tag: string;
+	    name: string;
+	    assetName: string;
+	    downloadUrl: string;
+	    releasesUrl: string;
+	    publishedAt: string;
+	    prerelease: boolean;
+	    namePlaceholder: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CoreReleaseTag(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.tag = source["tag"];
+	        this.name = source["name"];
+	        this.assetName = source["assetName"];
+	        this.downloadUrl = source["downloadUrl"];
+	        this.releasesUrl = source["releasesUrl"];
+	        this.publishedAt = source["publishedAt"];
+	        this.prerelease = source["prerelease"];
+	        this.namePlaceholder = source["namePlaceholder"];
+	    }
+	}
+	export class CoreReleaseTagsResult {
+	    channel: string;
+	    repo: string;
+	    targetLabel: string;
+	    tags: CoreReleaseTag[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CoreReleaseTagsResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.channel = source["channel"];
+	        this.repo = source["repo"];
+	        this.targetLabel = source["targetLabel"];
+	        this.tags = this.convertValues(source["tags"], CoreReleaseTag);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class GroupPrewarmConfig {
+	    groupName: string;
+	    prewarmTunnelOnLaunch: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new GroupPrewarmConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.groupName = source["groupName"];
+	        this.prewarmTunnelOnLaunch = source["prewarmTunnelOnLaunch"];
+	    }
+	}
 	export class ProfilePackageExportOptions {
 	    portableSessionPassword?: string;
+	    portableSessionPlain?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ProfilePackageExportOptions(source);
@@ -984,6 +1081,7 @@ export namespace backend {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.portableSessionPassword = source["portableSessionPassword"];
+	        this.portableSessionPlain = source["portableSessionPlain"];
 	    }
 	}
 	export class ProfilePackageExportResult {
@@ -1146,6 +1244,7 @@ export namespace backend {
 	    conflicts: ProfilePackageImportConflict[];
 	    portableSessionAvailable: boolean;
 	    portableSessionProfileCount: number;
+	    portableSessionEncrypted: boolean;
 	    message: string;
 	
 	    static createFrom(source: any = {}) {
@@ -1163,6 +1262,7 @@ export namespace backend {
 	        this.conflicts = this.convertValues(source["conflicts"], ProfilePackageImportConflict);
 	        this.portableSessionAvailable = source["portableSessionAvailable"];
 	        this.portableSessionProfileCount = source["portableSessionProfileCount"];
+	        this.portableSessionEncrypted = source["portableSessionEncrypted"];
 	        this.message = source["message"];
 	    }
 	
@@ -2123,6 +2223,40 @@ export namespace browser {
 	        this.instanceCount = source["instanceCount"];
 	    }
 	}
+	export class InstanceProxyChangeLog {
+	    id: number;
+	    at: string;
+	    profileId: string;
+	    profileName: string;
+	    groupId: string;
+	    groupName: string;
+	    fromProxyId: string;
+	    toProxyId: string;
+	    kind: string;
+	    trigger: string;
+	    status: string;
+	    detail: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new InstanceProxyChangeLog(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.at = source["at"];
+	        this.profileId = source["profileId"];
+	        this.profileName = source["profileName"];
+	        this.groupId = source["groupId"];
+	        this.groupName = source["groupName"];
+	        this.fromProxyId = source["fromProxyId"];
+	        this.toProxyId = source["toProxyId"];
+	        this.kind = source["kind"];
+	        this.trigger = source["trigger"];
+	        this.status = source["status"];
+	        this.detail = source["detail"];
+	    }
+	}
 	export class Profile {
 	    profileId: string;
 	    profileName: string;
@@ -2147,6 +2281,7 @@ export namespace browser {
 	    groupId: string;
 	    launchCode: string;
 	    windowMarkerCode?: string;
+	    background?: boolean;
 	    running: boolean;
 	    debugPort: number;
 	    debugReady: boolean;
@@ -2188,6 +2323,7 @@ export namespace browser {
 	        this.groupId = source["groupId"];
 	        this.launchCode = source["launchCode"];
 	        this.windowMarkerCode = source["windowMarkerCode"];
+	        this.background = source["background"];
 	        this.running = source["running"];
 	        this.debugPort = source["debugPort"];
 	        this.debugReady = source["debugReady"];
@@ -2426,6 +2562,7 @@ export namespace config {
 	    preferredProxyId?: string;
 	    memberProxyIds?: string[];
 	    memberGroupNames?: string[];
+	    prewarmTunnelOnLaunch?: boolean;
 	    sortOrder?: number;
 	    createdAt?: string;
 	    updatedAt?: string;
@@ -2443,6 +2580,7 @@ export namespace config {
 	        this.preferredProxyId = source["preferredProxyId"];
 	        this.memberProxyIds = source["memberProxyIds"];
 	        this.memberGroupNames = source["memberGroupNames"];
+	        this.prewarmTunnelOnLaunch = source["prewarmTunnelOnLaunch"];
 	        this.sortOrder = source["sortOrder"];
 	        this.createdAt = source["createdAt"];
 	        this.updatedAt = source["updatedAt"];
@@ -2487,6 +2625,7 @@ export namespace config {
 	    runtimeFailoverEnabled?: boolean;
 	    runtimeFailoverCooldownMinutes: number;
 	    runtimeFailoverMaxAttempts: number;
+	    backgroundAutoProbeEnabled?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ProxyCheckConfig(source);
@@ -2508,6 +2647,7 @@ export namespace config {
 	        this.runtimeFailoverEnabled = source["runtimeFailoverEnabled"];
 	        this.runtimeFailoverCooldownMinutes = source["runtimeFailoverCooldownMinutes"];
 	        this.runtimeFailoverMaxAttempts = source["runtimeFailoverMaxAttempts"];
+	        this.backgroundAutoProbeEnabled = source["backgroundAutoProbeEnabled"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -2594,6 +2734,7 @@ export namespace launchcode {
 	    skipDefaultStartUrls: boolean;
 	    proxyId: string;
 	    proxyConfig: string;
+	    background: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new LaunchRequestParams(source);
@@ -2606,6 +2747,7 @@ export namespace launchcode {
 	        this.skipDefaultStartUrls = source["skipDefaultStartUrls"];
 	        this.proxyId = source["proxyId"];
 	        this.proxyConfig = source["proxyConfig"];
+	        this.background = source["background"];
 	    }
 	}
 

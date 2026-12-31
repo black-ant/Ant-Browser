@@ -14,14 +14,16 @@ import (
 )
 
 const (
-	defaultUpdateRepo     = "black-ant/Ant-Browser"
-	latestReleaseAPIURL   = "https://api.github.com/repos/" + defaultUpdateRepo + "/releases/latest"
-	manifestAssetName     = "update-manifest.json"
-	updateCheckTimeout = 5 * time.Second
+	defaultUpdateRepo   = "black-ant/Ant-Browser"
+	latestReleaseAPIURL = "https://api.github.com/repos/" + defaultUpdateRepo + "/releases/latest"
+	manifestAssetName   = "update-manifest.json"
+	updateCheckTimeout  = 5 * time.Second
 	// updateResolveTimeout 用于下载前解析更新包地址：此时请求可能要走用户临时选择的代理节点，
 	// 内核桥接首次启动和跨境握手都明显慢于直连，5 秒检查超时会误判为失败。
 	updateResolveTimeout  = 20 * time.Second
 	updateDownloadTimeout = 30 * time.Minute
+	// updateStartupReadyTimeout 等待后端代理内核完成初始化；前端可能在 Startup 完成前就发起更新检查。
+	updateStartupReadyTimeout = 8 * time.Second
 )
 
 type updateCheckResult struct {
@@ -130,7 +132,44 @@ func (a *App) updateDownloadHTTPClientFor(proxyConfig string, proxyID string) (*
 	return a.updateHTTPClientForSelection(updateDownloadTimeout, proxyConfig, proxyID)
 }
 
+// updatePinnedDownloadHTTPClientFor 构建下载专用客户端，并在 release 前占用代理桥接。
+// 否则测速探测结束后的空闲回收会关闭正在下载的本地 SOCKS 端口。
+func (a *App) updatePinnedDownloadHTTPClientFor(proxyConfig string, proxyID string) (*http.Client, func(), error) {
+	if strings.TrimSpace(proxyConfig) != "" || strings.TrimSpace(proxyID) != "" {
+		if err := a.waitForStartupReady(); err != nil {
+			return nil, nil, err
+		}
+	}
+	client, release, _, err := a.pinnedProxyCoreHTTPClientForProxyID(updateDownloadTimeout, proxyConfig, proxyID)
+	return client, release, err
+}
+
+// waitForStartupReady 避免前端在 Startup 完成前使用尚未初始化的代理管理器。
+// config 为空仅出现在单测/未启动实例，此时保持原有错误路径，不在这里等待。
+func (a *App) waitForStartupReady() error {
+	if a == nil || a.config == nil || a.startupReady.Load() {
+		return nil
+	}
+	timer := time.NewTimer(updateStartupReadyTimeout)
+	defer timer.Stop()
+	ticker := time.NewTicker(20 * time.Millisecond)
+	defer ticker.Stop()
+	for !a.startupReady.Load() {
+		select {
+		case <-ticker.C:
+		case <-timer.C:
+			return fmt.Errorf("后端初始化尚未完成，请稍后重试")
+		}
+	}
+	return nil
+}
+
 func (a *App) updateHTTPClientForSelection(timeout time.Duration, proxyConfig string, proxyID string) (*http.Client, error) {
+	if strings.TrimSpace(proxyConfig) != "" || strings.TrimSpace(proxyID) != "" {
+		if err := a.waitForStartupReady(); err != nil {
+			return nil, err
+		}
+	}
 	client, _, err := a.unifiedProxyCoreHTTPClientForProxyID(timeout, strings.TrimSpace(proxyConfig), strings.TrimSpace(proxyID))
 	if err != nil {
 		return nil, err

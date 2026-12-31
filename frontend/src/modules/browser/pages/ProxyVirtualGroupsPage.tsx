@@ -9,8 +9,11 @@ import {
   fetchBrowserProxies,
   fetchBrowserProxyVirtualGroupHealth,
   fetchBrowserProxyVirtualGroups,
+  fetchGroupPrewarmConfigs,
   probeBrowserProxyVirtualGroup,
   saveBrowserProxyVirtualGroup,
+  saveGroupPrewarmConfig,
+  saveVirtualGroupPrewarmConfig,
 } from '../api'
 import { EventsOn } from '../../../wailsjs/runtime/runtime'
 import { useProxyChecks } from './proxyPool/useProxyChecks'
@@ -24,6 +27,7 @@ interface VirtualGroupForm {
   selectedProxyId: string
   memberProxyIds: string[]
   memberGroupNames: string[]
+  prewarmTunnelOnLaunch: boolean
   sortOrder: number
   createdAt: string
   updatedAt: string
@@ -36,6 +40,7 @@ const createEmptyForm = (): VirtualGroupForm => ({
   selectedProxyId: '',
   memberProxyIds: [],
   memberGroupNames: [],
+  prewarmTunnelOnLaunch: false,
   sortOrder: 0,
   createdAt: '',
   updatedAt: '',
@@ -109,6 +114,8 @@ export function ProxyVirtualGroupsPage() {
   const [editorStep, setEditorStep] = useState<'details' | 'nodes'>('details')
   const [healthByGroupId, setHealthByGroupId] = useState<Map<string, ProxyVirtualGroupHealth>>(new Map())
   const [probingGroupId, setProbingGroupId] = useState('')
+  const [entityPrewarmMap, setEntityPrewarmMap] = useState<Map<string, boolean>>(new Map())
+  const [savingPrewarmKey, setSavingPrewarmKey] = useState('')
 
   const loadHealth = async () => {
     try {
@@ -122,15 +129,17 @@ export function ProxyVirtualGroupsPage() {
   const load = async () => {
     setLoading(true)
     try {
-      const [poolProxies, configuredGroups] = await Promise.all([
+      const [poolProxies, configuredGroups, prewarmConfigs] = await Promise.all([
         fetchBrowserProxies(),
         fetchBrowserProxyVirtualGroups(),
+        fetchGroupPrewarmConfigs(),
       ])
       setProxies(poolProxies)
       setVirtualGroups(configuredGroups)
+      setEntityPrewarmMap(new Map(prewarmConfigs.map(item => [item.groupName.toLowerCase(), item.prewarmTunnelOnLaunch])))
       await loadHealth()
     } catch (error: any) {
-      toast.error(error?.message || '加载虚拟分组失败')
+      toast.error(error?.message || '加载分组管理失败')
     } finally {
       setLoading(false)
     }
@@ -327,6 +336,7 @@ export function ProxyVirtualGroupsPage() {
       selectedProxyId: group.selectedProxyId || '',
       memberProxyIds: resolveMemberProxyIds(group),
       memberGroupNames: group.memberGroupNames || [],
+      prewarmTunnelOnLaunch: group.prewarmTunnelOnLaunch === true,
       sortOrder: group.sortOrder || 0,
       createdAt: group.createdAt || '',
       updatedAt: group.updatedAt || '',
@@ -378,6 +388,7 @@ export function ProxyVirtualGroupsPage() {
         selectedProxyId: form.selectedProxyId,
         memberProxyIds,
         memberGroupNames: form.memberGroupNames,
+        prewarmTunnelOnLaunch: form.prewarmTunnelOnLaunch,
         sortOrder: form.sortOrder,
         createdAt: form.createdAt,
         updatedAt: form.updatedAt,
@@ -433,6 +444,56 @@ export function ProxyVirtualGroupsPage() {
     return latencyEngineMap[proxy.proxyId]
       ? <span className='whitespace-nowrap text-xs text-[var(--color-text-secondary)]'>{latencyEngineMap[proxy.proxyId]}</span>
       : <span className='text-xs text-[var(--color-text-muted)]'>-</span>
+  }
+
+  // 实体分组（来自代理池的 group_name），与虚拟分组并列展示在分组管理中
+  const entityGroups = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const proxy of proxies) {
+      const name = (proxy.groupName || '').trim()
+      if (!name) continue
+      counts.set(name, (counts.get(name) || 0) + 1)
+    }
+    return Array.from(counts.entries())
+      .map(([name, count]) => ({ name, count, prewarm: entityPrewarmMap.get(name.toLowerCase()) === true }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+  }, [proxies, entityPrewarmMap])
+
+  const toggleEntityPrewarm = async (groupName: string, enabled: boolean) => {
+    const key = groupName.toLowerCase()
+    setEntityPrewarmMap(previous => {
+      const next = new Map(previous)
+      next.set(key, enabled)
+      return next
+    })
+    setSavingPrewarmKey(`entity:${key}`)
+    try {
+      await saveGroupPrewarmConfig(groupName, enabled)
+      toast.success(enabled ? `已开启「${groupName}」预热代理隧道` : `已关闭「${groupName}」预热代理隧道`)
+    } catch (error: any) {
+      setEntityPrewarmMap(previous => {
+        const next = new Map(previous)
+        next.set(key, !enabled)
+        return next
+      })
+      toast.error(error?.message || '保存分组预热设置失败')
+    } finally {
+      setSavingPrewarmKey('')
+    }
+  }
+
+  const toggleVirtualPrewarm = async (group: BrowserProxyVirtualGroup, enabled: boolean) => {
+    setVirtualGroups(previous => previous.map(item => item.groupId === group.groupId ? { ...item, prewarmTunnelOnLaunch: enabled } : item))
+    setSavingPrewarmKey(`virtual:${group.groupId}`)
+    try {
+      await saveVirtualGroupPrewarmConfig(group.groupId, enabled)
+      toast.success(enabled ? `已开启「${group.groupName}」预热代理隧道` : `已关闭「${group.groupName}」预热代理隧道`)
+    } catch (error: any) {
+      setVirtualGroups(previous => previous.map(item => item.groupId === group.groupId ? { ...item, prewarmTunnelOnLaunch: !enabled } : item))
+      toast.error(error?.message || '保存分组预热设置失败')
+    } finally {
+      setSavingPrewarmKey('')
+    }
   }
 
   const proxyColumns: TableColumn<BrowserProxy>[] = [
@@ -555,6 +616,22 @@ export function ProxyVirtualGroupsPage() {
       render: (_, group) => <span className='text-sm text-[var(--color-text-secondary)]'>{getVirtualGroupStrategyLabel(group.strategy)}</span>,
     },
     {
+      key: 'prewarmTunnelOnLaunch',
+      title: '预热代理隧道',
+      width: '130px',
+      align: 'center',
+      render: (_, group) => (
+        <div className='flex items-center justify-center gap-1.5' title='开启后实例启动时会经该分组代理发一次极小预连接，消耗少量流量；默认关闭'>
+          <Switch
+            checked={group.prewarmTunnelOnLaunch === true}
+            disabled={savingPrewarmKey === `virtual:${group.groupId}`}
+            onChange={checked => void toggleVirtualPrewarm(group, checked)}
+          />
+          <span className='text-xs text-[var(--color-text-muted)]'>{group.prewarmTunnelOnLaunch ? '开' : '关'}</span>
+        </div>
+      ),
+    },
+    {
       key: 'health',
       title: '健康',
       width: '150px',
@@ -624,7 +701,7 @@ export function ProxyVirtualGroupsPage() {
             >
               <ArrowLeft className='h-4 w-4' />
             </Button>
-            <h1 className='text-xl font-semibold text-[var(--color-text-primary)]'>虚拟连接分组</h1>
+            <h1 className='text-xl font-semibold text-[var(--color-text-primary)]'>分组管理</h1>
           </div>
           <Button size='sm' onClick={openCreate}>
             <Plus className='h-4 w-4' />新建虚拟分组
@@ -633,6 +710,45 @@ export function ProxyVirtualGroupsPage() {
       </Card>
 
       <Card padding='none'>
+        <div className='flex items-center justify-between gap-3 border-b border-[var(--color-border-muted)] px-4 py-3'>
+          <div>
+            <h2 className='text-sm font-semibold text-[var(--color-text-primary)]'>实体分组</h2>
+            <p className='mt-0.5 text-xs text-[var(--color-text-muted)]'>来自代理池的分组，开启预热后，绑定该分组代理的实例启动时会预连接；默认关闭以节省流量</p>
+          </div>
+          <span className='text-xs text-[var(--color-text-muted)]'>{entityGroups.length} 个分组</span>
+        </div>
+        {entityGroups.length === 0 ? (
+          <div className='px-4 py-8 text-center text-sm text-[var(--color-text-muted)]'>暂无实体分组，请先在代理池为代理设置分组</div>
+        ) : (
+          <div className='divide-y divide-[var(--color-border-muted)]'>
+            {entityGroups.map(group => (
+              <div key={group.name} className='flex items-center justify-between gap-3 px-4 py-2.5'>
+                <div className='flex min-w-0 items-center gap-2'>
+                  <span className='truncate text-sm font-medium text-[var(--color-text-primary)]' title={group.name}>{group.name}</span>
+                  <span className='shrink-0 rounded bg-[var(--color-bg-muted)] px-1.5 py-0.5 text-[11px] text-[var(--color-text-muted)]'>{group.count} 个代理</span>
+                </div>
+                <div className='flex shrink-0 items-center gap-1.5' title='开启后实例启动时会经该分组代理发一次极小预连接，消耗少量流量；默认关闭'>
+                  <span className='text-xs text-[var(--color-text-muted)]'>预热代理隧道</span>
+                  <Switch
+                    checked={group.prewarm}
+                    disabled={savingPrewarmKey === `entity:${group.name.toLowerCase()}`}
+                    onChange={checked => void toggleEntityPrewarm(group.name, checked)}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      <Card padding='none'>
+        <div className='flex items-center justify-between gap-3 border-b border-[var(--color-border-muted)] px-4 py-3'>
+          <div>
+            <h2 className='text-sm font-semibold text-[var(--color-text-primary)]'>虚拟分组</h2>
+            <p className='mt-0.5 text-xs text-[var(--color-text-muted)]'>由多个代理节点或实体分组组成的轮询/保持分组，可为每个分组单独开启预热代理隧道</p>
+          </div>
+          <span className='text-xs text-[var(--color-text-muted)]'>{virtualGroups.length} 个分组</span>
+        </div>
         <Table
           columns={columns}
           data={virtualGroups}
@@ -694,6 +810,16 @@ export function ProxyVirtualGroupsPage() {
                 options={virtualGroupStrategyOptions}
               />
             </label>
+            <div className='flex items-center justify-between gap-3 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-secondary)] px-3 py-2'>
+              <div className='min-w-0'>
+                <div className='text-sm text-[var(--color-text-primary)]'>启动前预热代理隧道</div>
+                <div className='text-xs text-[var(--color-text-muted)]'>绑定该分组的实例启动时经代理发一次极小预连接，降低首次访问延迟；消耗少量流量，默认关闭</div>
+              </div>
+              <Switch
+                checked={form.prewarmTunnelOnLaunch}
+                onChange={checked => setForm(previous => ({ ...previous, prewarmTunnelOnLaunch: checked }))}
+              />
+            </div>
           </div>
         ) : (
           <div className='space-y-4'>

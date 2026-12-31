@@ -208,7 +208,7 @@ export function BrowserEditSelect({ label, value, options, onChange, className =
         role="listbox"
         aria-label={label}
         style={listStyle}
-        className="fixed z-50 overflow-y-auto overscroll-contain rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-elevated)] py-1 shadow-lg"
+        className="fixed z-[9999] overflow-y-auto overscroll-contain rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-elevated)] py-1 shadow-lg ring-1 ring-black/5"
       >
         {entries.map((entry, index) => {
           const { option, depth } = entry
@@ -225,6 +225,7 @@ export function BrowserEditSelect({ label, value, options, onChange, className =
                 aria-disabled={option.disabled || undefined}
                 disabled={option.disabled}
                 tabIndex={-1}
+                onMouseEnter={() => { if (!option.disabled) setActive(index) }}
                 onMouseDown={event => event.preventDefault()}
                 onClick={() => choose(index)}
                 className={`flex min-w-0 flex-1 items-center justify-between px-3 py-2 text-left text-sm ${option.disabled ? 'cursor-not-allowed opacity-60' : active === index ? 'bg-[var(--color-bg-muted)]' : 'bg-transparent hover:bg-[var(--color-bg-muted)]'} ${isSelected ? 'font-medium' : ''} ${depth > 0 ? 'pl-8 text-xs' : ''}`}

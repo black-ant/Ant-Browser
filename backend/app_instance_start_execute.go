@@ -76,13 +76,34 @@ func (a *App) startBrowserProfileWithPlan(input browserStartInput, plan *browser
 			return profile, errBrowserStartRuntimeStopped
 		}
 		if readyErr == nil {
+			// 静默启动：调试端口稳定后原子创建已最小化的窗口；失败则停止本次进程，
+			// 不留无窗口进程，并返回明确错误。
+			if plan.silent {
+				if silentErr := a.openSilentStartWindow(stableDebugPort, plan.deferredStartTargets); silentErr != nil {
+					if stopErr := a.stopProcessCmd(cmd); stopErr != nil {
+						log.Warn("静默启动失败后结束浏览器进程失败",
+							logger.F("profile_id", input.ProfileID),
+							logger.F("error", stopErr.Error()),
+						)
+					}
+					startErr := fmt.Errorf("实例静默启动失败：%w", silentErr)
+					profile.LastError = startErr.Error()
+					log.Error("实例静默启动失败",
+						logger.F("profile_id", input.ProfileID),
+						logger.F("debug_port", stableDebugPort),
+						logger.F("reason", startErr.Error()),
+					)
+					return profile, startErr
+				}
+			}
+			profile.Background = plan.silent
 			a.markProfileRunningLocked(input.ProfileID, profile, cmd, cmd.Process.Pid, stableDebugPort, true, joinBrowserStartWarnings(profile.RuntimeWarning, plan.extensionWarning))
 			a.setBrowserProcessMonitorLocked(input.ProfileID, monitor)
 			if plan.acquiredProxyBridge.valid() {
 				a.bindProfileProxyBridge(input.ProfileID, plan.acquiredProxyBridge)
 				plan.releaseProxyBridge = false
 			}
-			if len(plan.deferredStartTargets) > 0 {
+			if !plan.silent && len(plan.deferredStartTargets) > 0 {
 				deferredPlan := deferredStartTargetsPlan{targets: plan.deferredStartTargets, newTabs: plan.deferredStartNewTabs}
 				if err := openDeferredStartTargets(stableDebugPort, deferredPlan); err != nil {
 					warning := joinBrowserStartWarnings(profile.RuntimeWarning, deferredStartTargetsWarning(plan.deferredStartTargets, err))
@@ -124,6 +145,8 @@ func (a *App) startBrowserProfileWithPlan(input browserStartInput, plan *browser
 				logger.F("args", strings.Join(plan.args, " ")),
 			)
 			a.emitBrowserInstanceStarted(profile, false)
+			// 仅实例所属分组开启「预热代理隧道」时才异步预连接，默认关闭、不消耗流量。
+			go a.prewarmEffectiveProxy(plan.effectiveProxy, input.ProfileID, plan.prewarmGroupName, plan.prewarmVirtualGroupID)
 
 			cleanup := memoryLimitCleanup
 			memoryLimitCleanup = nil
@@ -168,10 +191,11 @@ func (a *App) startBrowserProfileWithPlan(input browserStartInput, plan *browser
 	pendingAttach := shouldKeepBrowserRunningPendingDebugReady(plan.assignedDebugPort, monitor)
 	if pendingAttach {
 		runtimeWarning := joinBrowserStartWarnings(profile.RuntimeWarning, browserDebugPendingWarning(plan.totalReadyTimeout), plan.extensionWarning)
+		profile.Background = plan.silent
 		a.markProfileRunningLocked(input.ProfileID, profile, cmd, cmd.Process.Pid, plan.assignedDebugPort, false, runtimeWarning)
 		a.setBrowserProcessMonitorLocked(input.ProfileID, monitor)
 		if len(plan.deferredStartTargets) > 0 {
-			a.storeDeferredStartTargets(input.ProfileID, plan.deferredStartTargets, plan.deferredStartNewTabs)
+			a.storeDeferredStartTargets(input.ProfileID, plan.deferredStartTargets, plan.deferredStartNewTabs, plan.silent)
 		}
 		if plan.acquiredProxyBridge.valid() {
 			a.bindProfileProxyBridge(input.ProfileID, plan.acquiredProxyBridge)

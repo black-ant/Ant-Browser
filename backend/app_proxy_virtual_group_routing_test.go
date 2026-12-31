@@ -444,3 +444,112 @@ func TestSelectVirtualDynamicCandidatesAllDegradedIgnoresTestFreshness(t *testin
 		t.Fatalf("candidates = %#v, want empty", candidates)
 	}
 }
+
+// 非粘性（round_robin）：已占用成员被整体排到空闲成员之后，且保留策略相对顺序。
+func TestOrderVirtualProxyCandidatesPrefersUnusedRoundRobin(t *testing.T) {
+	app := NewApp("")
+	group := browser.ProxyVirtualGroup{
+		GroupId:        "vg-unused-rr",
+		GroupName:      "unused-rr",
+		Strategy:       browser.ProxyVirtualGroupStrategyRoundRobin,
+		MemberProxyIds: []string{"proxy-a", "proxy-b", "proxy-c", "proxy-d"},
+	}
+	allProxies := []BrowserProxy{
+		{ProxyId: "proxy-a"}, {ProxyId: "proxy-b"}, {ProxyId: "proxy-c"}, {ProxyId: "proxy-d"},
+	}
+	// proxy-a 与 proxy-c 正被其他实例占用。
+	app.bindProfileProxyBridge("other-1", newProfileProxyBridgeRef("xray", "key-a", "proxy-a", config.BrowserConnectorXray))
+	app.bindProfileProxyBridge("other-2", newProfileProxyBridgeRef("xray", "key-c", "proxy-c", config.BrowserConnectorXray))
+
+	key := proxyVirtualGroupCursorKey(group.GroupId, group.GroupName)
+	ordered, _ := app.orderVirtualProxyCandidates(key, group, allProxies, allProxies, "profile-new")
+	if len(ordered) != 4 ||
+		ordered[0].ProxyId != "proxy-b" || ordered[1].ProxyId != "proxy-d" ||
+		ordered[2].ProxyId != "proxy-a" || ordered[3].ProxyId != "proxy-c" {
+		t.Fatalf("ordered = %#v, want [proxy-b proxy-d proxy-a proxy-c]", ordered)
+	}
+}
+
+// 粘性（sticky）：偏好节点被占用时，优先选空闲成员；偏好节点空闲时仍保持偏好。
+func TestOrderVirtualProxyCandidatesPrefersUnusedSticky(t *testing.T) {
+	app := NewApp("")
+	group := browser.ProxyVirtualGroup{
+		GroupId:          "vg-unused-sticky",
+		GroupName:        "unused-sticky",
+		Strategy:         browser.ProxyVirtualGroupStrategySticky,
+		PreferredProxyId: "proxy-b",
+		SelectedProxyId:  "proxy-b",
+		MemberProxyIds:   []string{"proxy-a", "proxy-b", "proxy-c"},
+	}
+	allProxies := []BrowserProxy{{ProxyId: "proxy-a"}, {ProxyId: "proxy-b"}, {ProxyId: "proxy-c"}}
+	key := proxyVirtualGroupCursorKey(group.GroupId, group.GroupName)
+
+	// 偏好节点空闲：仍选 proxy-b。
+	ordered, _ := app.orderVirtualProxyCandidates(key, group, allProxies, allProxies, "profile-new")
+	if ordered[0].ProxyId != "proxy-b" {
+		t.Fatalf("空闲时 sticky 首选 = %q, want proxy-b", ordered[0].ProxyId)
+	}
+
+	// 偏好节点被其他实例占用：优先选空闲成员，且 proxy-b 排在已占用成员中。
+	app.bindProfileProxyBridge("other-1", newProfileProxyBridgeRef("xray", "key-b", "proxy-b", config.BrowserConnectorXray))
+	ordered, _ = app.orderVirtualProxyCandidates(key, group, allProxies, allProxies, "profile-new")
+	// sticky 从偏好节点 proxy-b 起轮转，原顺序为 [proxy-b proxy-c proxy-a]；
+	// 空闲的 proxy-c、proxy-a 整体前移，proxy-b 落到已占用组。
+	if ordered[0].ProxyId != "proxy-c" || ordered[1].ProxyId != "proxy-a" || ordered[2].ProxyId != "proxy-b" {
+		t.Fatalf("偏好节点被占用时 ordered = %#v, want [proxy-c proxy-a proxy-b]", ordered)
+	}
+
+	// 选点实例自身的旧绑定不计入占用（重启/故障切换场景）。
+	app.bindProfileProxyBridge("profile-new", newProfileProxyBridgeRef("xray", "key-a", "proxy-a", config.BrowserConnectorXray))
+	ordered, _ = app.orderVirtualProxyCandidates(key, group, allProxies, allProxies, "profile-new")
+	// proxy-a 仅由自身占用，不计入；proxy-b 被 other-1 占用；proxy-c 空闲且应排第一。
+	if ordered[0].ProxyId != "proxy-c" {
+		t.Fatalf("排除自身绑定后首选 = %q, want proxy-c", ordered[0].ProxyId)
+	}
+}
+
+// 全部成员都被其他实例占用时退回原策略顺序，不影响可用性。
+func TestOrderVirtualProxyCandidatesAllUsedFallsBackToStrategy(t *testing.T) {
+	app := NewApp("")
+	group := browser.ProxyVirtualGroup{
+		GroupId:        "vg-all-used",
+		GroupName:      "all-used",
+		Strategy:       browser.ProxyVirtualGroupStrategyRoundRobin,
+		MemberProxyIds: []string{"proxy-a", "proxy-b"},
+	}
+	allProxies := []BrowserProxy{{ProxyId: "proxy-a"}, {ProxyId: "proxy-b"}}
+	app.bindProfileProxyBridge("other-1", newProfileProxyBridgeRef("xray", "key-a", "proxy-a", config.BrowserConnectorXray))
+	app.bindProfileProxyBridge("other-2", newProfileProxyBridgeRef("xray", "key-b", "proxy-b", config.BrowserConnectorXray))
+
+	key := proxyVirtualGroupCursorKey(group.GroupId, group.GroupName)
+	ordered, _ := app.orderVirtualProxyCandidates(key, group, allProxies, allProxies, "profile-new")
+	if len(ordered) != 2 || ordered[0].ProxyId != "proxy-a" || ordered[1].ProxyId != "proxy-b" {
+		t.Fatalf("全部占用时 ordered = %#v, want [proxy-a proxy-b]", ordered)
+	}
+}
+
+// 异常故障切换：轮换目标优先选空闲成员，排除故障节点。
+func TestPickVirtualGroupStartProxiesFailoverPrefersUnused(t *testing.T) {
+	app := newVirtualGroupHealthTestApp(t)
+	testedAt := time.Now().Format(time.RFC3339)
+	group := browser.ProxyVirtualGroup{
+		GroupId:        "vg-failover-unused",
+		GroupName:      "failover-unused",
+		Strategy:       browser.ProxyVirtualGroupStrategySticky,
+		MemberProxyIds: []string{"proxy-a", "proxy-b", "proxy-c"},
+	}
+	proxies := []BrowserProxy{
+		{ProxyId: "proxy-a", ProxyConfig: "http://a:8080", LastTestOk: true, LastTestedAt: testedAt, LastLatencyMs: 80, LastTestConnectorType: config.BrowserConnectorXray},
+		{ProxyId: "proxy-b", ProxyConfig: "http://b:8080", LastTestOk: true, LastTestedAt: testedAt, LastLatencyMs: 90, LastTestConnectorType: config.BrowserConnectorXray},
+		{ProxyId: "proxy-c", ProxyConfig: "http://c:8080", LastTestOk: true, LastTestedAt: testedAt, LastLatencyMs: 100, LastTestConnectorType: config.BrowserConnectorXray},
+	}
+	// proxy-b 是被占用且故障的当前节点，proxy-c 被另一个实例占用，proxy-a 空闲。
+	app.bindProfileProxyBridge("profile-1", newProfileProxyBridgeRef("xray", "key-b", "proxy-b", config.BrowserConnectorXray))
+	app.bindProfileProxyBridge("other-1", newProfileProxyBridgeRef("xray", "key-c", "proxy-c", config.BrowserConnectorXray))
+
+	candidates := app.pickVirtualGroupStartProxies(group, proxies, "profile-1")
+	next := firstVirtualGroupCandidateExcept(candidates.ordered, "proxy-b")
+	if next == nil || next.ProxyId != "proxy-a" {
+		t.Fatalf("故障切换目标 = %#v, want proxy-a（空闲成员优先）", next)
+	}
+}

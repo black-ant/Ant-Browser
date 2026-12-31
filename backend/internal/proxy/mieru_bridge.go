@@ -25,7 +25,7 @@ import (
 // 配置通过环境变量 MIERU_CONFIG_JSON_FILE 注入，每个桥接独立配置文件与端口。
 
 const (
-	mieruBridgeIdleTTL   = 30 * time.Second
+	mieruBridgeIdleTTL   = 5 * time.Minute
 	mieruBridgeStartTTL  = 8 * time.Second
 	mieruBridgeStopTTL   = 3 * time.Second
 	mieruKernelEnvBinary = "MIERU_BINARY_PATH"

@@ -28,6 +28,8 @@ import {
 } from './proxyPool/ProxyPoolModals'
 import { MieruKernelBanner } from './proxyPool/MieruKernelBanner'
 import { ProxyPoolHeader } from './proxyPool/ProxyPoolHeader'
+import { InstanceProxyChangeLogModal } from './proxyPool/InstanceProxyChangeLogModal'
+import { ProxySponsorBar } from './proxyPool/ProxySponsorBar'
 import { ProxyPoolTableCard } from './proxyPool/ProxyPoolTableCard'
 import { ProxyVirtualGroupMembersModal } from './proxyPool/ProxyVirtualGroupMembersModal'
 import { ProxyPoolCheckSettingsModal } from './proxyPool/ProxyPoolCheckSettingsModal'
@@ -128,7 +130,8 @@ export function ProxyPoolPage() {
 
   const {
     importModalOpen, setImportModalOpen, importMode, importUrl, importFetchProxyId, importAutoRefresh, setImportAutoRefresh, importRefreshIntervalM, setImportRefreshIntervalM, importResolvedUrl, importText,
-    importDnsServers, importNamePrefix, importGroupName, chainImportText, directImportText,
+    importDnsServers, importNamePrefix, importGroupName, importOverwriteByName, setImportOverwriteByName,
+    chainImportText, directImportText,
     chainImportForm, directImportForm, previewModalOpen, setPreviewModalOpen, previewList, removedPreviewProxyNames,
     importing, fetchingImportUrl, canParseImport, setImportText, setImportDnsServers,
     setImportNamePrefix, setImportGroupName, setImportFetchProxyId, setChainImportText, setDirectImportText,
@@ -293,22 +296,31 @@ export function ProxyPoolPage() {
 
   const [cleanupPreview, setCleanupPreview] = useState<ProxyMissingCleanupResult | null>(null)
   const [cleaningMissing, setCleaningMissing] = useState(false)
+  const [changeLogOpen, setChangeLogOpen] = useState(false)
   const missingCount = useMemo(() => proxies.filter(proxy => proxy.sourceMissing).length, [proxies])
+  const proxyNames = useMemo(() => {
+    const names: Record<string, string> = {}
+    proxies.forEach(proxy => {
+      const id = (proxy.proxyId || '').trim()
+      if (id) names[id] = proxy.proxyName || id
+    })
+    return names
+  }, [proxies])
 
   const handleCleanupMissingClick = async () => {
     try {
       const preview = await cleanupMissingProxies('', true)
       if (preview.scanned === 0) {
-        toast.info('当前没有标记为异常的订阅节点')
+        toast.info('当前没有标记为已失效的订阅节点')
         return
       }
       if (preview.deletable === 0) {
-        toast.warning(`异常节点全部被实例或虚拟分组引用（共 ${preview.scanned} 个），请先重新绑定后再清理`)
+        toast.warning(`已失效节点全部被实例或虚拟分组引用（共 ${preview.scanned} 个），请先重新绑定后再清理`)
         return
       }
       setCleanupPreview(preview)
     } catch (error: any) {
-      toast.error(error?.message || '检查异常节点失败')
+      toast.error(error?.message || '检查已失效节点失败')
     }
   }
 
@@ -317,8 +329,8 @@ export function ProxyPoolPage() {
     try {
       const result = await cleanupMissingProxies('', false)
       const message = result.skipped.length > 0
-        ? `已清理 ${result.deleted} 个异常节点，${result.skipped.length} 个仍被实例/分组引用已跳过`
-        : `已清理 ${result.deleted} 个异常节点`
+        ? `已清理 ${result.deleted} 个已失效节点，${result.skipped.length} 个仍被实例/分组引用已跳过`
+        : `已清理 ${result.deleted} 个已失效节点`
       if (result.deleted > 0) {
         toast.success(message)
       } else {
@@ -326,7 +338,7 @@ export function ProxyPoolPage() {
       }
       await reloadPoolState()
     } catch (error: any) {
-      toast.error(error?.message || '清理异常节点失败')
+      toast.error(error?.message || '清理已失效节点失败')
     } finally {
       setCleaningMissing(false)
     }
@@ -467,6 +479,7 @@ export function ProxyPoolPage() {
         onOpenUsageGuide={() => setUsageGuideOpen(true)}
         onOpenImport={() => setImportModalOpen(true)}
         onOpenVirtualGroups={() => navigate('/browser/proxy-virtual-groups')}
+        onOpenChangeLog={() => setChangeLogOpen(true)}
         onOpenCoreDownload={() => openCoreDownload()}
         onRefreshAllSources={() => void handleRefreshAllSources(false)}
         onTestAll={() => void handleTestAll(filteredList.filter(record => !record.isVirtual))}
@@ -474,6 +487,8 @@ export function ProxyPoolPage() {
         testingAll={testingAll}
         testableCount={filteredList.filter(record => record.proxyConfig !== 'direct://' && !record.isVirtual).length}
       />
+
+      <ProxySponsorBar />
 
       <ProxyPoolTableCard
         allFilteredSelected={allFilteredSelected}
@@ -574,6 +589,7 @@ export function ProxyPoolPage() {
         importDnsServers={importDnsServers}
         importNamePrefix={importNamePrefix}
         importGroupName={importGroupName}
+        importOverwriteByName={importOverwriteByName}
         chainImportText={chainImportText}
         directImportText={directImportText}
         chainImportForm={chainImportForm}
@@ -593,6 +609,7 @@ export function ProxyPoolPage() {
         onImportDnsServersChange={setImportDnsServers}
         onImportNamePrefixChange={setImportNamePrefix}
         onImportGroupNameChange={setImportGroupName}
+        onImportOverwriteByNameChange={setImportOverwriteByName}
         onChainImportTextChange={setChainImportText}
         onDirectImportTextChange={setDirectImportText}
         onApplyChainJSON={handleApplyChainJSON}
@@ -610,6 +627,7 @@ export function ProxyPoolPage() {
         open={previewModalOpen}
         importMode={importMode}
         importDnsServers={importDnsServers}
+        overwriteByName={importOverwriteByName}
         previewList={previewList}
         removedPreviewProxyNames={removedPreviewProxyNames}
         importing={importing}
@@ -686,13 +704,13 @@ export function ProxyPoolPage() {
         open={!!cleanupPreview}
         onClose={() => setCleanupPreview(null)}
         onConfirm={() => void handleCleanupMissingConfirm()}
-        title="清理异常节点"
+        title="清理已失效节点"
         confirmText="删除"
         danger
         content={cleanupPreview ? (
           <div className="space-y-2 text-sm">
             <p>
-              将删除 <span className="font-medium text-red-500">{cleanupPreview.deletable}</span> 个标记为「异常」的订阅节点（订阅刷新后已不存在）。
+              将删除 <span className="font-medium text-red-500">{cleanupPreview.deletable}</span> 个标记为「已失效」的订阅节点（订阅刷新后已不存在）。
             </p>
             {cleanupPreview.skipped.length > 0 && (
               <div className="max-h-40 overflow-y-auto rounded-lg bg-[var(--color-bg-muted)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
@@ -716,6 +734,11 @@ export function ProxyPoolPage() {
             <p className="text-xs text-[var(--color-text-muted)]">实例与虚拟分组绑定的节点不会被删除；删除后不可恢复。</p>
           </div>
         ) : null}
+      />
+      <InstanceProxyChangeLogModal
+        open={changeLogOpen}
+        onClose={() => setChangeLogOpen(false)}
+        proxyNames={proxyNames}
       />
     </div>
   )

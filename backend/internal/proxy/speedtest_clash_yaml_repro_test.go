@@ -28,7 +28,7 @@ func TestReproClashYAMLNodeBridgeError(t *testing.T) {
 	}
 
 	samples := map[string]string{
-		"带-前缀的单节点(库中实际形态)": "- name: 香港01\n  server: 209.9.200.33\n  port: 20000\n  udp: true\n  skip-cert-verify: true\n  sni: d1.awsstatic.com\n  type: hysteria2\n  password: 34e92c65-4ef7-466c-89fe-1fd0f0a4e172",
+		"带-前缀的单节点(库中实际形态)": "- name: 香港01\n  server: 209.9.200.33\n  port: 20000\n  udp: true\n  skip-cert-verify: true\n  sni: d1.awsstatic.com\n  type: hysteria2\n  password: abc",
 		"无-前缀的块式map":          "name: 香港01\n  server: 209.9.200.33\n  port: 20000\n  type: hysteria2\n  password: abc",
 		"两空格缩进不齐":             "- name: 香港01\n server: 209.9.200.33\n  port: 20000\n  type: hysteria2",
 		"vmess URI 含 type: JSON": "vmess://eyJ0IjoiMSIsInR5cGUiOiJub25lIn0=",

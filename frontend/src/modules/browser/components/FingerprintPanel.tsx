@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronUp, HelpCircle, RefreshCw } from 'lucide-react'
 import { Button, ConfirmModal, FormItem, Input, Modal, Select, Switch, Textarea } from '../../../shared/components'
 import {
@@ -14,10 +14,134 @@ import {
   validateFingerprintArgs,
 } from '../utils/fingerprintSerializer'
 import { FINGERPRINT_CAPABILITIES, FINGERPRINT_PERSONAS, capabilityModeLabel } from '../utils/fingerprintCapabilities'
+import type { BrowserFingerprintCapabilityItem, BrowserFingerprintCapabilityTable } from '../types'
 
 interface FingerprintPanelProps {
   value: string[]
   onChange: (args: string[]) => void
+  capabilityTable?: BrowserFingerprintCapabilityTable | null
+}
+
+type CapabilityHint = {
+  tone: 'warning' | 'muted'
+  label: string
+  note: string
+}
+
+type CapabilityIndex = {
+  versionKey: string
+  versionLabel: string
+  items: Map<string, BrowserFingerprintCapabilityItem>
+}
+
+type ConfiguredCapabilityWarning = {
+  arg: string
+  label: string
+  statusLabel: string
+  note: string
+  tone: 'warning' | 'muted'
+}
+
+const FIELD_CAPABILITY_ARG: Record<string, string> = {
+  seed: '--fingerprint',
+  brand: '--fingerprint-brand',
+  brandVersion: '--fingerprint-brand-version',
+  platform: '--fingerprint-platform',
+  platformVersion: '--fingerprint-platform-version',
+  lang: '--lang',
+  acceptLang: '--accept-lang',
+  timezone: '--timezone',
+  resolution: '--window-size',
+  hardwareConcurrency: '--fingerprint-hardware-concurrency',
+  webrtcPolicy: '--webrtc-ip-handling-policy',
+  canvasNoise: '--fingerprinting-canvas-image-data-noise',
+  clientRectsNoise: '--fingerprinting-client-rects-noise',
+  disableSpoofing: '--disable-spoofing',
+}
+
+function buildCapabilityIndex(table?: BrowserFingerprintCapabilityTable | null): CapabilityIndex | null {
+  if (!table) return null
+  const versionKey = (table.currentVersionKey || '').trim()
+  if (!versionKey) return null
+  const items = new Map<string, BrowserFingerprintCapabilityItem>()
+  for (const group of table.groups || []) {
+    for (const item of group.items || []) {
+      const key = (item.arg || '').trim().toLowerCase()
+      if (key) items.set(key, item)
+    }
+  }
+  const version = (table.versions || []).find(item => item.key === versionKey)
+  const versionLabel = (version?.label || `${table.currentMajor || ''}`).trim()
+  return { versionKey, versionLabel, items }
+}
+
+function capabilityStatusHint(status?: string): CapabilityHint | null {
+  const value = (status || '').trim()
+  if (!value || value === 'unknown') {
+    return { tone: 'muted', label: '当前内核未验证', note: '' }
+  }
+  if (value.startsWith('unsupported')) {
+    return {
+      tone: 'warning',
+      label: value === 'unsupported_measured' ? '当前内核实测无效' : '当前内核不支持',
+      note: '',
+    }
+  }
+  return null
+}
+
+function resolveArgCapabilityHint(index: CapabilityIndex | null, arg: string): CapabilityHint | null {
+  if (!index) return null
+  const key = (arg || '').trim().toLowerCase().split('=')[0]
+  if (!key) return null
+  const item = index.items.get(key)
+  if (!item) return null
+  const hint = capabilityStatusHint(item.support?.[index.versionKey])
+  if (!hint) return null
+  return { ...hint, note: item.note || '' }
+}
+
+function collectConfiguredCapabilityWarnings(value: string[], index: CapabilityIndex | null): ConfiguredCapabilityWarning[] {
+  if (!index) return []
+  const seen = new Set<string>()
+  const warnings: ConfiguredCapabilityWarning[] = []
+  for (const raw of value) {
+    const trimmed = (raw || '').trim()
+    if (!trimmed.startsWith('--')) continue
+    const key = trimmed.split('=')[0].toLowerCase()
+    if (seen.has(key)) continue
+    const item = index.items.get(key)
+    if (!item) continue
+    const hint = capabilityStatusHint(item.support?.[index.versionKey])
+    if (!hint) continue
+    seen.add(key)
+    warnings.push({
+      arg: item.arg || key,
+      label: item.label || item.arg || key,
+      statusLabel: hint.label,
+      note: item.note || '',
+      tone: hint.tone,
+    })
+  }
+  return warnings
+}
+
+function CapabilityFieldLabel({ label, hint }: { label: string; hint?: CapabilityHint | null }) {
+  if (!hint) return <>{label}</>
+  const toneClass = hint.tone === 'warning'
+    ? 'border border-amber-200 bg-amber-50 text-amber-700'
+    : 'border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] text-[var(--color-text-muted)]'
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <span>{label}</span>
+      <span
+        className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-normal leading-none ${toneClass}`}
+        title={hint.note || undefined}
+      >
+        {hint.label}
+      </span>
+    </span>
+  )
 }
 
 const BRAND_OPTIONS = [
@@ -229,7 +353,7 @@ function EditableOptionInput({ value, onChange, options, placeholder }: Editable
   )
 }
 
-export function FingerprintPanel({ value, onChange }: FingerprintPanelProps) {
+export function FingerprintPanel({ value, onChange, capabilityTable }: FingerprintPanelProps) {
   const [config, setConfig] = useState<FingerprintConfig>(() => deserialize(value))
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [advancedHelpOpen, setAdvancedHelpOpen] = useState(false)
@@ -287,6 +411,18 @@ export function FingerprintPanel({ value, onChange }: FingerprintPanelProps) {
   const advancedText = serialize(config).join('\n')
   const validation = validateFingerprintArgs(value)
   const validationErrors = validation.issues.filter(issue => issue.level === 'error')
+  const capabilityIndex = useMemo(() => buildCapabilityIndex(capabilityTable), [capabilityTable])
+  const configuredCapabilityWarnings = collectConfiguredCapabilityWarnings(value, capabilityIndex)
+  const hasUnsupportedCapability = configuredCapabilityWarnings.some(item => item.tone === 'warning')
+  const getFieldHint = (field: keyof FingerprintConfig): CapabilityHint | null => {
+    if (!capabilityIndex) return null
+    if (field === 'webrtcPolicy') {
+      const arg = config.webrtcPolicy === 'disable_non_proxied_udp' ? '--disable-non-proxied-udp' : '--webrtc-ip-handling-policy'
+      return resolveArgCapabilityHint(capabilityIndex, arg)
+    }
+    const arg = FIELD_CAPABILITY_ARG[String(field)]
+    return arg ? resolveArgCapabilityHint(capabilityIndex, arg) : null
+  }
 
   return (
     <div className="space-y-4">
@@ -302,9 +438,34 @@ export function FingerprintPanel({ value, onChange }: FingerprintPanelProps) {
         </div>
       )}
 
+      {configuredCapabilityWarnings.length > 0 && (
+        <div
+          className={`rounded-lg border px-3 py-2 text-sm ${
+            hasUnsupportedCapability
+              ? 'border-amber-200 bg-amber-50 text-amber-800'
+              : 'border-[var(--color-border-default)] bg-[var(--color-bg-muted)] text-[var(--color-text-secondary)]'
+          }`}
+        >
+          <div className="font-medium">
+            当前内核{capabilityIndex?.versionLabel ? `（${capabilityIndex.versionLabel}）` : ''}
+            {hasUnsupportedCapability ? '不支持以下已配置参数，填写后不会生效' : '未验证以下已配置参数'}
+          </div>
+          <ul className="mt-1 space-y-1">
+            {configuredCapabilityWarnings.map(item => (
+              <li key={item.arg} className="text-xs">
+                <code className="font-mono break-all">{item.arg}</code>（{item.label}）：{item.statusLabel}
+                {item.note ? ` — ${item.note}` : ''}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="p-3 rounded-lg bg-[var(--color-bg-hover)] border border-[var(--color-border)] space-y-2">
         <div className="flex items-center justify-between gap-3">
-          <span className="text-xs font-medium text-[var(--color-text-muted)] uppercase tracking-wide">指纹种子</span>
+          <span className="text-xs font-medium text-[var(--color-text-muted)] uppercase tracking-wide">
+            <CapabilityFieldLabel label="指纹种子" hint={getFieldHint('seed')} />
+          </span>
           <button
             type="button"
             className="inline-flex items-center gap-1 text-xs text-[var(--color-primary)] hover:underline"
@@ -391,25 +552,25 @@ export function FingerprintPanel({ value, onChange }: FingerprintPanelProps) {
 
       <FingerprintSection title="身份与定位">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <FormItem label="浏览器品牌">
+          <FormItem label={<CapabilityFieldLabel label="浏览器品牌" hint={getFieldHint('brand')} />}>
             <Select value={config.brand ?? ''} onChange={e => update({ brand: e.target.value || undefined })} options={BRAND_OPTIONS} />
           </FormItem>
-          <FormItem label="品牌版本">
+          <FormItem label={<CapabilityFieldLabel label="品牌版本" hint={getFieldHint('brandVersion')} />}>
             <EditableOptionInput value={config.brandVersion ?? ''} onChange={nextValue => update({ brandVersion: nextValue || undefined })} options={BRAND_VERSION_OPTIONS} placeholder="默认跟随内核" />
           </FormItem>
-          <FormItem label="平台">
+          <FormItem label={<CapabilityFieldLabel label="平台" hint={getFieldHint('platform')} />}>
             <Select value={config.platform ?? ''} onChange={e => update({ platform: e.target.value || undefined })} options={PLATFORM_OPTIONS} />
           </FormItem>
-          <FormItem label="系统版本">
+          <FormItem label={<CapabilityFieldLabel label="系统版本" hint={getFieldHint('platformVersion')} />}>
             <EditableOptionInput value={config.platformVersion ?? ''} onChange={nextValue => update({ platformVersion: nextValue || undefined })} options={PLATFORM_VERSION_OPTIONS} placeholder="如 15.2.0" />
           </FormItem>
-          <FormItem label="语言">
+          <FormItem label={<CapabilityFieldLabel label="语言" hint={getFieldHint('lang')} />}>
             <Select value={config.lang ?? ''} onChange={e => update({ lang: e.target.value || undefined, acceptLang: undefined })} options={LANG_OPTIONS} />
           </FormItem>
-          <FormItem label="语言列表">
+          <FormItem label={<CapabilityFieldLabel label="语言列表" hint={getFieldHint('acceptLang')} />}>
             <EditableOptionInput value={config.acceptLang ?? ''} onChange={nextValue => update({ acceptLang: nextValue || undefined })} options={ACCEPT_LANG_OPTIONS} placeholder={config.lang ? `默认 ${config.lang.split(/[-_]/)[0] === config.lang ? config.lang : `${config.lang},${config.lang.split(/[-_]/)[0]}`}` : '如 ja-JP,ja'} />
           </FormItem>
-          <FormItem label="时区">
+          <FormItem label={<CapabilityFieldLabel label="时区" hint={getFieldHint('timezone')} />}>
             <Select
               value={config.timezone ?? ''}
               onChange={e => update({ timezone: e.target.value || undefined })}
@@ -421,18 +582,18 @@ export function FingerprintPanel({ value, onChange }: FingerprintPanelProps) {
 
       <FingerprintSection title="设备与网络">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <FormItem label="窗口大小">
+          <FormItem label={<CapabilityFieldLabel label="窗口大小" hint={getFieldHint('resolution')} />}>
             <Select value={config.resolution ?? ''} onChange={e => update({ resolution: e.target.value || undefined })} options={RESOLUTION_OPTIONS} />
           </FormItem>
           {config.resolution === 'custom' && (
-            <FormItem label="自定义分辨率">
+            <FormItem label={<CapabilityFieldLabel label="自定义分辨率" hint={getFieldHint('resolution')} />}>
               <Input value={config.customResolution ?? ''} onChange={e => update({ customResolution: e.target.value || undefined })} placeholder="1920,1080" />
             </FormItem>
           )}
-          <FormItem label="CPU 核心数">
+          <FormItem label={<CapabilityFieldLabel label="CPU 核心数" hint={getFieldHint('hardwareConcurrency')} />}>
             <Select value={config.hardwareConcurrency ?? ''} onChange={e => update({ hardwareConcurrency: e.target.value || undefined })} options={HARDWARE_CONCURRENCY_OPTIONS} />
           </FormItem>
-          <FormItem label="WebRTC 策略">
+          <FormItem label={<CapabilityFieldLabel label="WebRTC 策略" hint={getFieldHint('webrtcPolicy')} />}>
             <Select value={config.webrtcPolicy ?? ''} onChange={e => update({ webrtcPolicy: e.target.value || undefined })} options={WEBRTC_OPTIONS} />
           </FormItem>
         </div>
@@ -440,17 +601,19 @@ export function FingerprintPanel({ value, onChange }: FingerprintPanelProps) {
 
       <FingerprintSection title="兼容伪装">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <FormItem label="Canvas 噪声">
+          <FormItem label={<CapabilityFieldLabel label="Canvas 噪声" hint={getFieldHint('canvasNoise')} />}>
             <Select value={config.canvasNoise ?? ''} onChange={e => update({ canvasNoise: e.target.value || undefined })} options={NOISE_OPTIONS} />
           </FormItem>
-          <FormItem label="ClientRects 噪声">
+          <FormItem label={<CapabilityFieldLabel label="ClientRects 噪声" hint={getFieldHint('clientRectsNoise')} />}>
             <Select value={config.clientRectsNoise ?? ''} onChange={e => update({ clientRectsNoise: e.target.value || undefined })} options={NOISE_OPTIONS} />
           </FormItem>
         </div>
 
         <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 space-y-3">
           <div className="flex items-center justify-between gap-3">
-            <div className="text-sm font-medium text-[var(--color-text-primary)]">禁用某项伪装</div>
+            <div className="text-sm font-medium text-[var(--color-text-primary)]">
+              <CapabilityFieldLabel label="禁用某项伪装" hint={getFieldHint('disableSpoofing')} />
+            </div>
             <div className="text-xs text-[var(--color-text-muted)]">关闭开关 = 保持伪装</div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">

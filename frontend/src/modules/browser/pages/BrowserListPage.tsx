@@ -48,7 +48,7 @@ export function BrowserListPage() {
   const [profilePackageBusy, setProfilePackageBusy] = useState(false)
   const [profileImportPreview, setProfileImportPreview] = useState<BrowserProfilePackageImportPreview | null>(null)
   const [pendingProfileExportIds, setPendingProfileExportIds] = useState<string[]>([])
-  const [pendingProfileImport, setPendingProfileImport] = useState<{ zipPath: string; actions: BrowserProfilePackageImportAction[] } | null>(null)
+  const [pendingProfileImport, setPendingProfileImport] = useState<{ zipPath: string; actions: BrowserProfilePackageImportAction[]; portableSessionEncrypted?: boolean } | null>(null)
   const [portableSessionPasswordMode, setPortableSessionPasswordMode] = useState<'export' | 'import' | null>(null)
   const [portableSessionPasswordError, setPortableSessionPasswordError] = useState('')
   const [deleteConfirm, setDeleteConfirm] = useState<{
@@ -329,12 +329,12 @@ export function BrowserListPage() {
     requestProfileExport([profile.profileId])
   }
 
-  const executeProfileExport = async (password: string) => {
+  const executeProfileExport = async (password: string, plain = false) => {
     if (pendingProfileExportIds.length === 0) return
     setProfilePackageBusy(true)
     setPortableSessionPasswordError('')
     try {
-      const result = await exportBrowserProfilePackage(pendingProfileExportIds, password)
+      const result = await exportBrowserProfilePackage(pendingProfileExportIds, password, plain)
       if (result.cancelled) return
       setPortableSessionPasswordMode(null)
       setPendingProfileExportIds([])
@@ -354,6 +354,13 @@ export function BrowserListPage() {
     } finally {
       setProfilePackageBusy(false)
     }
+  }
+
+  const exportPlainPortableSession = () => {
+    if (portableSessionPasswordMode !== 'export' || profilePackageBusy) return
+    setPortableSessionPasswordMode(null)
+    setPortableSessionPasswordError('')
+    void executeProfileExport('', true)
   }
 
   const skipPortableSessionPassword = () => {
@@ -783,7 +790,7 @@ export function BrowserListPage() {
         onConfirmProfileImport={(actions) => {
           if (profileImportPreview) {
             if (profileImportPreview.portableSessionAvailable) {
-              setPendingProfileImport({ zipPath: profileImportPreview.zipPath, actions })
+              setPendingProfileImport({ zipPath: profileImportPreview.zipPath, actions, portableSessionEncrypted: profileImportPreview.portableSessionEncrypted })
               setPortableSessionPasswordError('')
               setProfileImportPreview(null)
               setPortableSessionPasswordMode('import')
@@ -798,9 +805,21 @@ export function BrowserListPage() {
         mode={portableSessionPasswordMode || 'export'}
         busy={profilePackageBusy}
         error={portableSessionPasswordError}
+        plainSession={portableSessionPasswordMode === 'import' && pendingProfileImport?.portableSessionEncrypted === false}
         onClose={closePortableSessionPasswordModal}
         onConfirm={confirmPortableSessionPassword}
-        onSkip={portableSessionPasswordMode === 'export' ? skipPortableSessionPassword : undefined}
+        onSkip={portableSessionPasswordMode === 'export'
+          ? skipPortableSessionPassword
+          : (pendingProfileImport?.portableSessionEncrypted === false
+            ? () => {
+              const pending = pendingProfileImport
+              setPendingProfileImport(null)
+              setPortableSessionPasswordMode(null)
+              setPortableSessionPasswordError('')
+              if (pending) void executeProfileImport(pending.zipPath, pending.actions, true, '')
+            }
+            : undefined)}
+        onExportPlain={portableSessionPasswordMode === 'export' ? exportPlainPortableSession : undefined}
       />
     </div>
   )

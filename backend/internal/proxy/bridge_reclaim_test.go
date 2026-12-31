@@ -42,6 +42,24 @@ func TestSingBoxReclaimBridgeIfIdle(t *testing.T) {
 	}
 }
 
+func TestMieruReclaimBridgeIfIdle(t *testing.T) {
+	mgr := NewMieruManager(config.DefaultConfig(), t.TempDir())
+	key := "mieru-reclaim-key"
+	mgr.Bridges[key] = &MieruBridge{NodeKey: key, Running: true, LastUsedAt: time.Now()}
+
+	mgr.ReclaimBridgeIfIdle(key)
+	if _, exists := mgr.Bridges[key]; exists {
+		t.Fatal("idle mieru bridge was not reclaimed")
+	}
+
+	pinned := &MieruBridge{NodeKey: key, Running: true, RefCount: 1, LastUsedAt: time.Now()}
+	mgr.Bridges[key] = pinned
+	mgr.ReclaimBridgeIfIdle(key)
+	if _, exists := mgr.Bridges[key]; !exists {
+		t.Fatal("pinned mieru bridge was reclaimed while in use")
+	}
+}
+
 func TestMihomoReclaimBridgeIfIdle(t *testing.T) {
 	mgr := NewClashManager(config.DefaultConfig(), t.TempDir())
 	key := "mihomo-reclaim-key"

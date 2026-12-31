@@ -11,7 +11,7 @@ import {
   saveOpenListSettings,
   testOpenListConnection,
 } from './api'
-import type { OpenListConnection, OpenListDraft, OpenListSettings } from './api'
+import type { OpenListAuthMode, OpenListConnection, OpenListDraft, OpenListSettings } from './api'
 
 interface OpenListConfigModalProps {
   open: boolean
@@ -34,6 +34,64 @@ const emptyDraft: OpenListDraft = {
   token: '',
   uploadRateLimitMBps: String(defaultOpenListSettings.uploadRateLimitMBps),
 }
+
+interface OpenListExample {
+  id: string
+  label: string
+  baseURL: string
+  authMode: OpenListAuthMode
+  username: string
+  remotePath: string
+  fields: { label: string; value: string }[]
+  note?: string
+}
+
+const openListExamples: OpenListExample[] = [
+  {
+    id: 'openlist',
+    label: '标准 OpenList',
+    baseURL: 'http://127.0.0.1:5244/dav',
+    authMode: 'basic',
+    username: '',
+    remotePath: 'ant-chrome/backups',
+    fields: [
+      { label: 'WebDAV 地址', value: 'http://<服务器>:5244/dav，必须带 /dav 路径，不能只填首页' },
+      { label: '认证方式', value: '用户名/密码；若服务端设置了全局 Token，可改用 Token' },
+      { label: '用户名 / 密码', value: 'OpenList 的 WebDAV 账号与密码' },
+      { label: '远程目录', value: 'ant-chrome/backups（留空表示根目录）' },
+    ],
+  },
+  {
+    id: 'antcopy',
+    label: 'AntCopy 虚拟盘',
+    baseURL: 'https://copy.antblack.de/dav/<映射ID>/',
+    authMode: 'basic',
+    username: 'ant.copy',
+    remotePath: '/',
+    fields: [
+      { label: 'WebDAV 地址', value: '取「WebDAV」标签页的 https://copy.antblack.de/dav/<映射ID>/，不要用「OpenList」标签页的 https://copy.antblack.de/' },
+      { label: '认证方式', value: '用户名/密码' },
+      { label: '用户名', value: 'ant.copy' },
+      { label: '密码', value: 'AntCopy 弹窗里的「挂载 Token」整段复制粘贴' },
+      { label: '远程目录', value: '/' },
+    ],
+    note: 'Ant Browser 备份走 WebDAV，对应 AntCopy 的「WebDAV」标签页；「OpenList」标签页地址是给 rclone 用的。',
+  },
+  {
+    id: 'webdav',
+    label: '其它 WebDAV',
+    baseURL: 'https://<服务地址>/dav/',
+    authMode: 'basic',
+    username: '',
+    remotePath: 'ant-chrome/backups',
+    fields: [
+      { label: 'WebDAV 地址', value: '服务商提供的完整 WebDAV 地址（含路径，不能只填域名）' },
+      { label: '认证方式', value: '用户名/密码，部分网盘需使用「应用密码」' },
+      { label: '用户名 / 密码', value: '网盘账号与密码 / 应用密码' },
+      { label: '远程目录', value: 'ant-chrome/backups' },
+    ],
+  },
+]
 
 function validateConnection(draft: OpenListDraft, settings: OpenListSettings): OpenListFieldErrors {
 	const errors: OpenListFieldErrors = {}
@@ -101,6 +159,23 @@ export function OpenListConfigModal({ open, onClose, onConfigured, onBusyChange 
   const [tokenVisible, setTokenVisible] = useState(false)
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [revealingToken, setRevealingToken] = useState(false)
+  const [activeExampleId, setActiveExampleId] = useState(openListExamples[0].id)
+  const activeExample = openListExamples.find(item => item.id === activeExampleId) ?? openListExamples[0]
+
+  const applyExample = (example: OpenListExample) => {
+    setDraft(current => ({
+      ...current,
+      baseURL: example.baseURL,
+      authMode: example.authMode,
+      username: example.username,
+      remotePath: example.remotePath,
+      password: '',
+      token: '',
+    }))
+    setError('')
+    setFieldErrors({})
+    setTestResult(null)
+  }
 
 	useEffect(() => {
 		if (!open) return
@@ -268,6 +343,53 @@ export function OpenListConfigModal({ open, onClose, onConfigured, onBusyChange 
 	        void handleSave()
 	      }}
 	    >
+        <div
+          className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-muted)]/40"
+          onKeyDown={event => {
+            if (event.key === 'Enter') event.stopPropagation()
+          }}
+        >
+          <div className="admin-tabs px-2" role="tablist" aria-label="接入示例来源">
+            {openListExamples.map(example => {
+              const isActive = example.id === activeExample.id
+              return (
+                <button
+                  key={example.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setActiveExampleId(example.id)}
+                  className={`admin-tab ${isActive ? 'is-active' : ''}`}
+                >
+                  {example.label}
+                </button>
+              )
+            })}
+          </div>
+          <div className="space-y-2 px-3 py-3 text-xs">
+            <div className="space-y-1.5">
+              {activeExample.fields.map(field => (
+                <div key={field.label} className="flex gap-2 leading-5">
+                  <span className="w-24 shrink-0 font-medium text-[var(--color-text-secondary)]">{field.label}</span>
+                  <span className="min-w-0 flex-1 break-all text-[var(--color-text-primary)]">{field.value}</span>
+                </div>
+              ))}
+            </div>
+            {activeExample.note && (
+              <p className="text-[var(--color-text-muted)] leading-5">{activeExample.note}</p>
+            )}
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                disabled={!canClose}
+                onClick={() => applyExample(activeExample)}
+                className="text-xs font-medium text-[var(--color-accent)] hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                套用此示例到表单
+              </button>
+            </div>
+          </div>
+        </div>
         <FormItem label="WebDAV 地址" required hint="填写完整 WebDAV 地址，不是 OpenList 站点首页，例如 http://127.0.0.1:5244/dav" error={fieldErrors.baseURL}>
           <Input
             value={draft.baseURL}

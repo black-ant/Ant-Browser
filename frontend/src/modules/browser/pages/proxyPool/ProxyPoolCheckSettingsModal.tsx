@@ -47,6 +47,16 @@ export function ProxyPoolCheckSettingsModal({
           </div>
           <Switch checked={filterAvailableOnly} onChange={onFilterAvailableOnlyChange} />
         </div>
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-secondary)] px-3 py-2">
+          <div className="min-w-0">
+            <div className="text-sm text-[var(--color-text-primary)]">后台自动探测</div>
+            <div className="text-xs text-[var(--color-text-muted)]">定时测速与虚拟分组健康探测，会持续消耗代理流量；关闭后仅保留手动测速与 IP 健康检测（默认开启，用于自动故障切换）</div>
+          </div>
+          <Switch
+            checked={checkSettings.backgroundAutoProbeEnabled !== false}
+            onChange={checked => onCheckSettingsChange(prev => ({ ...prev, backgroundAutoProbeEnabled: checked }))}
+          />
+        </div>
         <FormItem label="桥接启动等待" hint="毫秒" >
           <Input
             type="number"

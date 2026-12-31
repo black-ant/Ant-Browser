@@ -413,11 +413,46 @@ func TestClientTreatsWrittenVirtualDisk502AsCompletedWithWarning(t *testing.T) {
 	if outcome.File.Size != int64(len(content)) {
 		t.Fatalf(`remote file size = %d, want %d`, outcome.File.Size, len(content))
 	}
-	if !strings.Contains(outcome.Warning, `虚拟盘文件已写入`) || !strings.Contains(outcome.Warning, `远端文件大小已校验`) {
+	if !strings.Contains(outcome.Warning, `虚拟盘文件已写入`) || !strings.Contains(outcome.Warning, `AntCopy 负责`) {
 		t.Fatalf(`upload warning = %q, want committed-write warning`, outcome.Warning)
 	}
 	if !store.hasFile(`backups/ant-chrome-virtual-disk-502.zip`) {
 		t.Fatal(`committed virtual-disk file was deleted after HTTP 502`)
+	}
+}
+
+func TestClientTreatsCommittedVirtualDiskAsSuccessEvenWhenVerificationFails(t *testing.T) {
+	store := newMemoryWebDAV()
+	store.dirs[`backups`] = true
+	store.putResponseStatus = http.StatusBadGateway
+	store.putResponseBody = strings.ReplaceAll(`{'conflictMode':'overwrite','message':'虚拟盘文件已写入，但部分目标同步失败','remotePath':'ant-chrome-vanished.zip','status':'failed','targets':[{'destinationId':'d1','destinationName':'移动-浏览器备份','status':'failed','message':'上传超时','durationMs':69397},{'destinationId':'d2','status':'pending','durationMs':0}]}`, `'`, string(rune(34)))
+	// 模拟 AntCopy 同步后清理了虚拟盘文件，回查返回 404。
+	store.putSkipStore = true
+	server := store.server()
+	defer server.Close()
+	client, err := NewClient(Config{
+		BaseURL:    server.URL + `/dav`,
+		RemotePath: `backups`,
+		Token:      `secret`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	localPath := t.TempDir() + `/source.zip`
+	content := []byte(`committed-but-vanished`)
+	if err := os.WriteFile(localPath, content, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	outcome, err := client.UploadWithProgressOutcome(context.Background(), localPath, `ant-chrome-vanished.zip`, nil)
+	if err != nil {
+		t.Fatalf(`committed upload should succeed even when verification fails: %v`, err)
+	}
+	if outcome.File.Size != int64(len(content)) {
+		t.Fatalf(`outcome file size = %d, want %d`, outcome.File.Size, len(content))
+	}
+	if !strings.Contains(outcome.Warning, `AntCopy 负责`) {
+		t.Fatalf(`upload warning = %q, want AntCopy responsibility note`, outcome.Warning)
 	}
 }
 
@@ -442,9 +477,12 @@ func TestClientLeavesCommittedFileOnRemoteSizeMismatch(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = client.UploadWithProgressOutcome(context.Background(), localPath, `ant-chrome-size-mismatch.zip`, nil)
-	if err == nil || !strings.Contains(err.Error(), `remote size mismatch`) || !strings.Contains(err.Error(), `remote file was left in place`) {
-		t.Fatalf(`upload error = %v, want committed size mismatch without deletion`, err)
+	outcome, err := client.UploadWithProgressOutcome(context.Background(), localPath, `ant-chrome-size-mismatch.zip`, nil)
+	if err != nil {
+		t.Fatalf(`committed upload should succeed on size mismatch: %v`, err)
+	}
+	if outcome.File.Size != int64(len(`complete-content`)) {
+		t.Fatalf(`outcome file size = %d, want local size`, outcome.File.Size)
 	}
 	if !store.hasFile(`backups/ant-chrome-size-mismatch.zip`) {
 		t.Fatal(`committed virtual-disk file was deleted after size mismatch`)
@@ -466,7 +504,7 @@ func TestClientTreatsTimedOutPutAsCompletedWhenRemoteFileExists(t *testing.T) {
 		t.Fatal(err)
 	}
 	client.controlTimeout = 100 * time.Millisecond
-	transport, ok := client.httpClient.Transport.(*http.Transport)
+	transport, ok := client.uploadHTTPClient.Transport.(*http.Transport)
 	if !ok {
 		t.Fatal(`expected cloned HTTP transport`)
 	}
@@ -487,6 +525,33 @@ func TestClientTreatsTimedOutPutAsCompletedWhenRemoteFileExists(t *testing.T) {
 	}
 	if elapsed := time.Since(startedAt); elapsed > time.Second {
 		t.Fatalf(`upload took %s, expected timeout recovery`, elapsed)
+	}
+}
+
+func TestClientPutUsesLongerResponseHeaderTimeoutThanControl(t *testing.T) {
+	client, err := NewClient(Config{
+		BaseURL: `https://example.test/dav`,
+		Token:   `secret`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	controlTransport, ok := client.httpClient.Transport.(*http.Transport)
+	if !ok {
+		t.Fatal(`expected control HTTP transport`)
+	}
+	uploadTransport, ok := client.uploadHTTPClient.Transport.(*http.Transport)
+	if !ok {
+		t.Fatal(`expected upload HTTP transport`)
+	}
+	if controlTransport.ResponseHeaderTimeout != ControlTimeout {
+		t.Fatalf(`control ResponseHeaderTimeout = %v, want %v`, controlTransport.ResponseHeaderTimeout, ControlTimeout)
+	}
+	if uploadTransport.ResponseHeaderTimeout != UploadResponseHeaderTimeout {
+		t.Fatalf(`upload ResponseHeaderTimeout = %v, want %v`, uploadTransport.ResponseHeaderTimeout, UploadResponseHeaderTimeout)
+	}
+	if UploadResponseHeaderTimeout <= ControlTimeout {
+		t.Fatal("upload response header timeout must exceed control timeout")
 	}
 }
 

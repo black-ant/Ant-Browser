@@ -53,6 +53,9 @@ func (a *App) SaveProxyCheckSettings(settings ProxyCheckSettings) error {
 	if settings.RuntimeFailoverEnabled == nil {
 		settings.RuntimeFailoverEnabled = a.config.ProxyCheck.RuntimeFailoverEnabled
 	}
+	if settings.BackgroundAutoProbeEnabled == nil {
+		settings.BackgroundAutoProbeEnabled = a.config.ProxyCheck.BackgroundAutoProbeEnabled
+	}
 	a.config.ProxyCheck = proxy.NormalizeCheckSettings(settings)
 	if err := a.config.Save(a.resolveAppPath("config.yaml")); err != nil {
 		return err

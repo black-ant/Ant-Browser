@@ -136,6 +136,8 @@ export function BrowserCoreDelete(arg1:string):Promise<void>;
 
 export function BrowserCoreDownload(arg1:string,arg2:string,arg3:string):Promise<void>;
 
+export function BrowserCoreDownloadChannels():Promise<Array<backend.CoreDownloadChannel>>;
+
 export function BrowserCoreExtendedInfo():Promise<Array<browser.CoreExtendedInfo>>;
 
 export function BrowserCoreImportLocal():Promise<config.BrowserCore>;
@@ -145,6 +147,8 @@ export function BrowserCoreImportLocalDirectory():Promise<config.BrowserCore>;
 export function BrowserCoreList():Promise<Array<config.BrowserCore>>;
 
 export function BrowserCoreRedownload(arg1:string,arg2:string,arg3:string):Promise<void>;
+
+export function BrowserCoreReleaseTags(arg1:string,arg2:string):Promise<backend.CoreReleaseTagsResult>;
 
 export function BrowserCoreSave(arg1:browser.CoreInput):Promise<void>;
 
@@ -194,13 +198,19 @@ export function BrowserInstanceOpenFingerprintCheck(arg1:string):Promise<browser
 
 export function BrowserInstanceOpenUrl(arg1:string,arg2:string):Promise<boolean>;
 
+export function BrowserInstanceProxyChangeLogs(arg1:number):Promise<Array<browser.InstanceProxyChangeLog>>;
+
 export function BrowserInstanceRestart(arg1:string):Promise<browser.Profile>;
 
 export function BrowserInstanceStart(arg1:string):Promise<browser.Profile>;
 
 export function BrowserInstanceStartByCode(arg1:string):Promise<browser.Profile>;
 
+export function BrowserInstanceStartByCodeSilent(arg1:string):Promise<browser.Profile>;
+
 export function BrowserInstanceStartDirect(arg1:string):Promise<browser.Profile>;
+
+export function BrowserInstanceStartSilent(arg1:string):Promise<browser.Profile>;
 
 export function BrowserInstanceStartWithParams(arg1:string,arg2:Array<string>,arg3:Array<string>,arg4:boolean):Promise<browser.Profile>;
 
@@ -346,6 +356,8 @@ export function CheckForUpdates():Promise<Record<string, any>>;
 
 export function ClearAppLogs():Promise<void>;
 
+export function ClearBrowserInstanceProxyChangeLogs():Promise<void>;
+
 export function ClearDownloadedAppUpdate():Promise<void>;
 
 export function ClearPendingAppUpdate():Promise<void>;
@@ -398,6 +410,8 @@ export function GetProxyCheckSettings():Promise<config.ProxyCheckConfig>;
 
 export function GetRunningInstances():Promise<Array<browser.Profile>>;
 
+export function GroupPrewarmConfigList():Promise<Array<backend.GroupPrewarmConfig>>;
+
 export function InstallAutomationRuntime():Promise<Record<string, any>>;
 
 export function ListGroups():Promise<Array<browser.GroupWithCount>>;
@@ -409,6 +423,8 @@ export function NotifyPendingAppUpdate():Promise<void>;
 export function OpenBackupPath(arg1:string):Promise<void>;
 
 export function OpenCorePath(arg1:string):Promise<void>;
+
+export function OpenDefaultDownloadFolder():Promise<void>;
 
 export function OpenProjectRoot():Promise<void>;
 
@@ -438,9 +454,13 @@ export function SaveBrowserProxyVirtualGroup(arg1:config.BrowserProxyVirtualGrou
 
 export function SaveBrowserSettings(arg1:browser.Settings):Promise<void>;
 
+export function SaveGroupPrewarmConfig(arg1:string,arg2:boolean):Promise<void>;
+
 export function SaveLaunchServerSettings(arg1:number):Promise<Record<string, any>>;
 
 export function SaveProxyCheckSettings(arg1:config.ProxyCheckConfig):Promise<void>;
+
+export function SaveVirtualGroupPrewarmConfig(arg1:string,arg2:boolean):Promise<void>;
 
 export function SetLogLevel(arg1:string):Promise<void>;
 

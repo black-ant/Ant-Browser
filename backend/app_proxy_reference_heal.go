@@ -15,6 +15,27 @@ func nowRFC3339() string {
 	return time.Now().Format(time.RFC3339)
 }
 
+// BrowserInstanceProxyChangeLogs 返回实例代理变更记录（最新在前），供前端「实例变更记录」展示。
+func (a *App) BrowserInstanceProxyChangeLogs(limit int) []browser.InstanceProxyChangeLog {
+	if a == nil || a.browserMgr == nil || a.browserMgr.InstanceProxyChangeLogDAO == nil {
+		return []browser.InstanceProxyChangeLog{}
+	}
+	entries, err := a.browserMgr.InstanceProxyChangeLogDAO.List(limit)
+	if err != nil {
+		logger.New("Browser").Warn("读取实例代理变更记录失败", logger.F("error", err.Error()))
+		return []browser.InstanceProxyChangeLog{}
+	}
+	return entries
+}
+
+// ClearBrowserInstanceProxyChangeLogs 清空实例代理变更记录。
+func (a *App) ClearBrowserInstanceProxyChangeLogs() error {
+	if a == nil || a.browserMgr == nil || a.browserMgr.InstanceProxyChangeLogDAO == nil {
+		return nil
+	}
+	return a.browserMgr.InstanceProxyChangeLogDAO.Clear()
+}
+
 func browserNormalizeProxies(proxies []BrowserProxy) []BrowserProxy {
 	return proxy.NormalizeBrowserProxies(proxies, generateUUID)
 }
@@ -118,7 +139,22 @@ func (a *App) healProfileProxyBindings() int {
 			continue
 		}
 		currentID := strings.TrimSpace(profile.ProxyId)
-		if currentID == "" || currentID == "__direct__" || currentID == "__local__" {
+		if currentID == "" {
+			// 绑定曾因代理被删除而清理（ProxyId/ProxyConfig 已清空，但 ProxyBindName 仍保留原名）：
+			// 代理池重新出现同名节点时按快照恢复绑定并清掉失效错误态；确实找不到才继续保留“需重选”。
+			if profile.ProxyBindError != "" && strings.TrimSpace(profile.ProxyBindName) != "" {
+				changed, boundInPool, _ := a.browserMgr.ResolveProfileProxyBinding(profile)
+				if changed {
+					changedCount++
+				}
+				if boundInPool && profile.ProxyBindError != "" {
+					profile.ProxyBindError = ""
+					changedCount++
+				}
+			}
+			continue
+		}
+		if currentID == "__direct__" || currentID == "__local__" {
 			continue
 		}
 		if _, exists := proxyIDs[strings.ToLower(currentID)]; exists {
@@ -162,6 +198,14 @@ func (a *App) healProfileProxyBindings() int {
 		profile.UpdatedAt = nowRFC3339()
 		changedCount++
 		clearedCount++
+		a.insertInstanceProxyChange(browser.InstanceProxyChangeLog{
+			ProfileID:   profile.ProfileId,
+			ProfileName: profile.ProfileName,
+			FromProxyID: currentID,
+			Kind:        browser.InstanceProxyChangeHeal,
+			Status:      browser.InstanceProxyChangeFailed,
+			Detail:      "代理「" + oldName + "」已从代理池删除，实例绑定已清理",
+		})
 		logger.New("Browser").Info("实例代理绑定已清理",
 			logger.F("profile_id", profile.ProfileId),
 			logger.F("profile_name", profile.ProfileName),

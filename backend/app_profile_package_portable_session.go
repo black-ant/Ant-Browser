@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"archive/zip"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -21,6 +22,7 @@ const (
 	portableSessionVersion       = 1
 	portableSessionDir           = "portable-session"
 	portableSessionKDF           = "scrypt"
+	portableSessionKDFNone       = "none"
 	portableSessionPasswordBytes = 8
 	portableSessionStartTimeout  = 20 * time.Second
 	portableSessionEntryLimit    = 16 * 1024 * 1024
@@ -36,9 +38,10 @@ type portableSessionEnvelope struct {
 	Format     string `json:"format"`
 	Version    int    `json:"version"`
 	KDF        string `json:"kdf"`
-	Salt       string `json:"salt"`
-	Nonce      string `json:"nonce"`
-	Ciphertext string `json:"ciphertext"`
+	Salt       string `json:"salt,omitempty"`
+	Nonce      string `json:"nonce,omitempty"`
+	Ciphertext string `json:"ciphertext,omitempty"`
+	Plain      string `json:"plain,omitempty"`
 }
 
 func portableSessionArchivePath(profileID string) string {
@@ -109,21 +112,59 @@ func encryptPortableProfileSession(profileID string, cookies []CookieInfo, passw
 	})
 }
 
-func decryptPortableProfileSession(profileID string, encrypted []byte, password string) ([]CookieInfo, error) {
+func encodePortableProfileSessionPlain(profileID string, cookies []CookieInfo) ([]byte, error) {
 	profileID = strings.TrimSpace(profileID)
 	if profileID == "" {
 		return nil, fmt.Errorf("登录态迁移缺少实例 ID")
 	}
-	if err := validatePortableSessionPassword(password); err != nil {
-		return nil, err
+	payload, err := json.Marshal(portableProfileSession{
+		Version:   portableSessionVersion,
+		ProfileID: profileID,
+		Cookies:   cookies,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("序列化登录态失败: %w", err)
+	}
+	return json.Marshal(portableSessionEnvelope{
+		Format:  profilePackageFormat,
+		Version: portableSessionVersion,
+		KDF:     portableSessionKDFNone,
+		Plain:   base64.RawStdEncoding.EncodeToString(payload),
+	})
+}
+
+func decryptPortableProfileSession(profileID string, encrypted []byte, password string) ([]CookieInfo, error) {
+	profileID = strings.TrimSpace(profileID)
+	if profileID == "" {
+		return nil, fmt.Errorf("登录态迁移缺少实例 ID")
 	}
 
 	var envelope portableSessionEnvelope
 	if err := json.Unmarshal(encrypted, &envelope); err != nil {
 		return nil, fmt.Errorf("登录态迁移文件格式无效: %w", err)
 	}
-	if envelope.Format != profilePackageFormat || envelope.Version != portableSessionVersion || envelope.KDF != portableSessionKDF {
+	if envelope.Format != profilePackageFormat || envelope.Version != portableSessionVersion {
 		return nil, fmt.Errorf("不支持的登录态迁移文件格式")
+	}
+	if envelope.KDF == portableSessionKDFNone {
+		plain, err := base64.RawStdEncoding.DecodeString(envelope.Plain)
+		if err != nil || len(plain) == 0 {
+			return nil, fmt.Errorf("登录态迁移文件的明文数据无效")
+		}
+		var session portableProfileSession
+		if err := json.Unmarshal(plain, &session); err != nil {
+			return nil, fmt.Errorf("解析登录态数据失败: %w", err)
+		}
+		if session.Version != portableSessionVersion || !strings.EqualFold(strings.TrimSpace(session.ProfileID), profileID) {
+			return nil, fmt.Errorf("登录态数据与实例不匹配")
+		}
+		return session.Cookies, nil
+	}
+	if envelope.KDF != portableSessionKDF {
+		return nil, fmt.Errorf("不支持的登录态迁移文件格式")
+	}
+	if err := validatePortableSessionPassword(password); err != nil {
+		return nil, err
 	}
 	salt, err := base64.RawStdEncoding.DecodeString(envelope.Salt)
 	if err != nil || len(salt) == 0 {
@@ -222,6 +263,41 @@ func (a *App) collectPortableProfileSessions(profiles []browser.Profile) (map[st
 		sessions[profileID] = cookies
 	}
 	return sessions, nil
+}
+
+func portableSessionFileRequiresPassword(file *zip.File) (bool, error) {
+	if file == nil {
+		return false, fmt.Errorf("登录态迁移文件为空")
+	}
+	if file.UncompressedSize64 > portableSessionEntryLimit {
+		return false, fmt.Errorf("实例登录态迁移文件过大")
+	}
+	reader, err := file.Open()
+	if err != nil {
+		return false, fmt.Errorf("读取登录态迁移文件失败: %w", err)
+	}
+	defer reader.Close()
+	data, err := io.ReadAll(io.LimitReader(reader, portableSessionEntryLimit+1))
+	if err != nil {
+		return false, fmt.Errorf("读取登录态迁移文件失败: %w", err)
+	}
+	if int64(len(data)) > portableSessionEntryLimit {
+		return false, fmt.Errorf("实例登录态迁移文件过大")
+	}
+	var envelope portableSessionEnvelope
+	if err := json.Unmarshal(data, &envelope); err != nil {
+		return false, fmt.Errorf("登录态迁移文件格式无效: %w", err)
+	}
+	if envelope.Format != profilePackageFormat || envelope.Version != portableSessionVersion {
+		return false, fmt.Errorf("不支持的登录态迁移文件格式")
+	}
+	if envelope.KDF == portableSessionKDFNone {
+		return false, nil
+	}
+	if envelope.KDF == portableSessionKDF {
+		return true, nil
+	}
+	return false, fmt.Errorf("不支持的登录态迁移文件格式")
 }
 
 func readPortableProfileSessionFile(fileReader io.Reader, fileSize uint64, profileID string, password string) ([]CookieInfo, error) {

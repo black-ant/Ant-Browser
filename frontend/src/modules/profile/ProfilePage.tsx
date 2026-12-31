@@ -15,7 +15,8 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Badge, Button, Card, ConfirmModal, FormItem, Input, Modal, Progress, Select, toast } from '../../shared/components'
-import { EventsOn, Quit } from '../../wailsjs/runtime/runtime'
+import { EventsOn } from '../../wailsjs/runtime/runtime'
+import { ForceQuit } from '../../wailsjs/go/main/App'
 import { useLayoutStore } from '../../store/layoutStore'
 import {
   applyAppUpdate,
@@ -33,6 +34,7 @@ import {
 import type { AppDownloadedUpdate, AppUpdateInfo, IconKey, ProfilePageData, UpdatePendingInfo, UpdateProgress } from './types'
 import { ProxyNodeSelect } from './ProxyNodeSelect'
 import { resolveUpdateError } from './updateErrors'
+import { normalizeUpdateVersion } from './updatePrefs'
 import { useUpdateDownloadProxies } from './useUpdateDownloadProxies'
 
 const ICON_MAP = {
@@ -246,7 +248,7 @@ export function ProfilePage() {
         return
       }
       toast.success('即将退出并静默安装')
-      window.setTimeout(() => Quit(), 800)
+      window.setTimeout(() => ForceQuit(), 800)
     } catch (error: any) {
       toast.error(resolveUpdateError(error, '准备安装失败'))
       // 安装包可能已被清理，重新读取一次状态，避免留下点了就报错的入口。
@@ -298,7 +300,7 @@ export function ProfilePage() {
     setDownloadedUpdate(null)
     setUpdateCheck({
       ok: true,
-      currentVersion: appVersion || '1.9.8',
+      currentVersion: appVersion || '1.9.9',
       latestVersion: '99.0.0-test',
       updateAvailable: true,
       releaseUrl: '',
@@ -345,6 +347,13 @@ export function ProfilePage() {
       icon: Calendar,
     },
   ].filter((item) => item.label.trim())
+
+  // 同版本也允许重新下载安装（重装/验证安装流程），但状态仍显示“已是最新”、不点亮红点。
+  const canDownloadUpdate =
+    updateCheck?.ok === true &&
+    (updateCheck.updateAvailable ||
+      (!!updateCheck.latestVersion &&
+        normalizeUpdateVersion(updateCheck.latestVersion) === normalizeUpdateVersion(appVersion)))
 
   return (
     <div className="mx-auto max-w-5xl space-y-4 animate-fade-in">
@@ -563,7 +572,8 @@ export function ProfilePage() {
                 <RefreshCw className="h-4 w-4" />
                 检查更新
               </Button>
-              {updateCheck?.ok && updateCheck.updateAvailable ? (
+              {/* 已是最新也允许重新下载安装同版本（重装/验证安装流程），但状态仍显示“已是最新”、不点亮红点。 */}
+              {canDownloadUpdate ? (
                 updateProgress?.phase === 'done' ? (
                   <Button size="sm" onClick={() => setConfirmInstall(true)} loading={installing}>
                     退出并安装
@@ -575,7 +585,7 @@ export function ProfilePage() {
                   </Button>
                 )
               ) : null}
-              {updateCheck?.ok && updateCheck.updateAvailable && updateCheck.releaseUrl ? (
+              {updateCheck?.ok && updateCheck.releaseUrl ? (
                 <Button variant="ghost" size="sm" onClick={() => openExternal(updateCheck.releaseUrl)}>
                   打开下载页
                   <ExternalLink className="h-3.5 w-3.5" />
@@ -695,7 +705,7 @@ export function ProfilePage() {
           if (pendingUpdate) {
             // pending 场景已由 handlePendingInstall 启动 waiter，这里只负责退出
             toast.success('即将退出并静默安装')
-            window.setTimeout(() => Quit(), 800)
+            window.setTimeout(() => ForceQuit(), 800)
             return
           }
           void handleApplyUpdate()

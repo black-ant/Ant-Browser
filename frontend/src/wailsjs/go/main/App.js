@@ -254,6 +254,10 @@ export function BrowserCoreDownload(arg1, arg2, arg3) {
   return window['go']['main']['App']['BrowserCoreDownload'](arg1, arg2, arg3);
 }
 
+export function BrowserCoreDownloadChannels() {
+  return window['go']['main']['App']['BrowserCoreDownloadChannels']();
+}
+
 export function BrowserCoreExtendedInfo() {
   return window['go']['main']['App']['BrowserCoreExtendedInfo']();
 }
@@ -272,6 +276,10 @@ export function BrowserCoreList() {
 
 export function BrowserCoreRedownload(arg1, arg2, arg3) {
   return window['go']['main']['App']['BrowserCoreRedownload'](arg1, arg2, arg3);
+}
+
+export function BrowserCoreReleaseTags(arg1, arg2) {
+  return window['go']['main']['App']['BrowserCoreReleaseTags'](arg1, arg2);
 }
 
 export function BrowserCoreSave(arg1) {
@@ -370,6 +378,10 @@ export function BrowserInstanceOpenUrl(arg1, arg2) {
   return window['go']['main']['App']['BrowserInstanceOpenUrl'](arg1, arg2);
 }
 
+export function BrowserInstanceProxyChangeLogs(arg1) {
+  return window['go']['main']['App']['BrowserInstanceProxyChangeLogs'](arg1);
+}
+
 export function BrowserInstanceRestart(arg1) {
   return window['go']['main']['App']['BrowserInstanceRestart'](arg1);
 }
@@ -382,8 +394,16 @@ export function BrowserInstanceStartByCode(arg1) {
   return window['go']['main']['App']['BrowserInstanceStartByCode'](arg1);
 }
 
+export function BrowserInstanceStartByCodeSilent(arg1) {
+  return window['go']['main']['App']['BrowserInstanceStartByCodeSilent'](arg1);
+}
+
 export function BrowserInstanceStartDirect(arg1) {
   return window['go']['main']['App']['BrowserInstanceStartDirect'](arg1);
+}
+
+export function BrowserInstanceStartSilent(arg1) {
+  return window['go']['main']['App']['BrowserInstanceStartSilent'](arg1);
 }
 
 export function BrowserInstanceStartWithParams(arg1, arg2, arg3, arg4) {
@@ -674,6 +694,10 @@ export function ClearAppLogs() {
   return window['go']['main']['App']['ClearAppLogs']();
 }
 
+export function ClearBrowserInstanceProxyChangeLogs() {
+  return window['go']['main']['App']['ClearBrowserInstanceProxyChangeLogs']();
+}
+
 export function ClearDownloadedAppUpdate() {
   return window['go']['main']['App']['ClearDownloadedAppUpdate']();
 }
@@ -778,6 +802,10 @@ export function GetRunningInstances() {
   return window['go']['main']['App']['GetRunningInstances']();
 }
 
+export function GroupPrewarmConfigList() {
+  return window['go']['main']['App']['GroupPrewarmConfigList']();
+}
+
 export function InstallAutomationRuntime() {
   return window['go']['main']['App']['InstallAutomationRuntime']();
 }
@@ -800,6 +828,10 @@ export function OpenBackupPath(arg1) {
 
 export function OpenCorePath(arg1) {
   return window['go']['main']['App']['OpenCorePath'](arg1);
+}
+
+export function OpenDefaultDownloadFolder() {
+  return window['go']['main']['App']['OpenDefaultDownloadFolder']();
 }
 
 export function OpenProjectRoot() {
@@ -858,12 +890,20 @@ export function SaveBrowserSettings(arg1) {
   return window['go']['main']['App']['SaveBrowserSettings'](arg1);
 }
 
+export function SaveGroupPrewarmConfig(arg1, arg2) {
+  return window['go']['main']['App']['SaveGroupPrewarmConfig'](arg1, arg2);
+}
+
 export function SaveLaunchServerSettings(arg1) {
   return window['go']['main']['App']['SaveLaunchServerSettings'](arg1);
 }
 
 export function SaveProxyCheckSettings(arg1) {
   return window['go']['main']['App']['SaveProxyCheckSettings'](arg1);
+}
+
+export function SaveVirtualGroupPrewarmConfig(arg1, arg2) {
+  return window['go']['main']['App']['SaveVirtualGroupPrewarmConfig'](arg1, arg2);
 }
 
 export function SetLogLevel(arg1) {

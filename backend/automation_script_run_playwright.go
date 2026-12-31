@@ -57,9 +57,17 @@ func (a *App) ensurePlaywrightTargetReady(selector map[string]any) (map[string]a
 	)
 	switch {
 	case profileID != "":
-		profile, err = a.BrowserInstanceStart(profileID)
+		if startedByRun {
+			profile, err = a.BrowserInstanceStartSilent(profileID)
+		} else {
+			profile, err = a.BrowserInstanceStart(profileID)
+		}
 	case code != "":
-		profile, err = a.BrowserInstanceStartByCode(code)
+		if startedByRun {
+			profile, err = a.BrowserInstanceStartByCodeSilent(code)
+		} else {
+			profile, err = a.BrowserInstanceStartByCode(code)
+		}
 	}
 	if err != nil {
 		return nil, "", false, fmt.Errorf("预启动脚本目标实例失败: %w", err)

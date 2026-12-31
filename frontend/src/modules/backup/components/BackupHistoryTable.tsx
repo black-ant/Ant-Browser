@@ -1094,8 +1094,18 @@ export function BackupHistoryTable({
         mode="import"
         busy={profileImportBusy}
         error={portableSessionPasswordError}
+        plainSession={pendingProfileImport?.preview.portableSessionEncrypted === false}
         onClose={closePortableSessionPasswordModal}
         onConfirm={confirmPortableSessionPassword}
+        onSkip={pendingProfileImport?.preview.portableSessionEncrypted === false
+          ? () => {
+            const pending = pendingProfileImport
+            setPendingProfileImport(null)
+            setPortableSessionPasswordMode(null)
+            setPortableSessionPasswordError('')
+            if (pending) void executeProfileImport(pending.item, pending.preview, pending.actions, '')
+          }
+          : undefined}
       />
     </Card>
   )

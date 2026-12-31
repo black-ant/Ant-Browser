@@ -19,7 +19,7 @@ interface ProxySourceRefreshModalProps {
   onRefreshOne: (sourceId: string) => void
   /** 保存订阅源配置（自动更新开关/间隔/拉取代理），成功后由父级重载池 */
   onSaveSourceConfig: (sourceId: string, autoRefresh: boolean, intervalM: number, fetchProxyId: string) => Promise<void>
-  /** 异常对齐弹窗应用后由父级重载代理池 */
+  /** 已失效对齐弹窗应用后由父级重载代理池 */
   onReloadProxies: () => Promise<void>
 }
 
@@ -94,7 +94,7 @@ export function ProxySourceRefreshModal({
     }
   }, [open, sources, draft])
   useEffect(() => {
-    // 异常对齐弹窗同口径：源消失或弹窗关闭即收起。
+    // 已失效对齐弹窗同口径：源消失或弹窗关闭即收起。
     if (!abnormalSourceId) return
     if (!open || !sources.some(item => item.sourceId === abnormalSourceId)) {
       setAbnormalSourceId(null)
@@ -149,14 +149,14 @@ export function ProxySourceRefreshModal({
             <button
               type="button"
               onClick={() => setAbnormalSourceId(prev => (prev === row.sourceId ? null : row.sourceId))}
-              title="点击查看异常节点详情并对齐"
+              title="点击查看已失效节点详情并对齐"
               className={`px-1.5 py-0.5 text-[11px] rounded cursor-pointer transition-colors ${
                 abnormalSourceId === row.sourceId
                   ? 'bg-red-500/25 text-red-600'
                   : 'bg-red-500/10 text-red-500 hover:bg-red-500/20'
               }`}
             >
-              异常 {row.missingCount}
+              已失效 {row.missingCount}
             </button>
           )}
         </div>

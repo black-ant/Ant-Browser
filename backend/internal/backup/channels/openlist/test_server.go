@@ -27,6 +27,7 @@ type memoryWebDAV struct {
 	putResponseStatus            int
 	putResponseBody              string
 	putStoredData                []byte
+	putSkipStore                 bool
 }
 
 func newMemoryWebDAV() *memoryWebDAV {
@@ -72,7 +73,9 @@ func (store *memoryWebDAV) handle(w http.ResponseWriter, r *http.Request) {
 		if store.putStoredData != nil {
 			data = append([]byte(nil), store.putStoredData...)
 		}
-		store.files[resource] = data
+		if !store.putSkipStore {
+			store.files[resource] = data
+		}
 		if store.putResponseStatus != 0 {
 			w.WriteHeader(store.putResponseStatus)
 			_, _ = w.Write([]byte(store.putResponseBody))

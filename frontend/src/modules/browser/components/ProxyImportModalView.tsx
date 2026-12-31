@@ -1,4 +1,4 @@
-import { Button, FormItem, Input, Modal, Select, Table, Textarea } from '../../../shared/components'
+import { Button, FormItem, Input, Modal, Select, Switch, Table, Textarea } from '../../../shared/components'
 import type { TableColumn } from '../../../shared/components/Table'
 import type { BrowserProxy } from '../types'
 import { DIRECT_QUICK_IMPORT_TEMPLATE } from '../pages/proxyPool/helpers'
@@ -24,6 +24,7 @@ interface ProxyImportModalViewProps {
   importDnsServers: string
   importNamePrefix: string
   importGroupName: string
+  importOverwriteByName: boolean
   directImportText: string
   directImportForm: DirectImportForm
   chainImportForm: ChainImportForm
@@ -43,6 +44,7 @@ interface ProxyImportModalViewProps {
   onImportDnsServersChange: (value: string) => void
   onImportNamePrefixChange: (value: string) => void
   onImportGroupNameChange: (value: string) => void
+  onImportOverwriteByNameChange: (value: boolean) => void
   onDirectImportTextChange: (value: string) => void
   onDirectImportFormChange: import("react").Dispatch<import("react").SetStateAction<DirectImportForm>>
   onChainImportFormChange: import("react").Dispatch<import("react").SetStateAction<ChainImportForm>>
@@ -67,6 +69,7 @@ export function ProxyImportModalView({
   importDnsServers,
   importNamePrefix,
   importGroupName,
+  importOverwriteByName,
   directImportText,
   directImportForm,
   chainImportForm,
@@ -86,6 +89,7 @@ export function ProxyImportModalView({
   onImportDnsServersChange,
   onImportNamePrefixChange,
   onImportGroupNameChange,
+  onImportOverwriteByNameChange,
   onDirectImportTextChange,
   onDirectImportFormChange,
   onChainImportFormChange,
@@ -390,6 +394,17 @@ export function ProxyImportModalView({
             )}
             <p className="text-xs text-[var(--color-text-muted)] mt-1">填写后本次导入的代理将归入该分组，可按分组筛选</p>
           </FormItem>
+          <FormItem label="覆盖同名代理">
+            <div className="flex items-center gap-2">
+              <Switch
+                checked={importOverwriteByName}
+                onChange={onImportOverwriteByNameChange}
+              />
+            </div>
+            <p className="text-xs text-[var(--color-text-muted)] mt-1">
+              默认关闭：同名代理会新增一条。开启后按<strong>名称</strong>（不按端口）覆盖已有代理的配置，保留原代理绑定，实例无需重选。覆盖范围为本次订阅自身的节点与手工添加的节点，其它订阅的同名节点不会被改写
+            </p>
+          </FormItem>
           {importMode === 'clash' && (
             <FormItem label="名称前缀（可选）">
               <Input
@@ -427,6 +442,11 @@ export function ProxyImportModalView({
         <div className="space-y-3">
           {importMode === 'clash' && importDnsServers.trim() && (
             <p className="text-xs text-[var(--color-text-muted)] bg-[var(--color-bg-secondary)] px-3 py-2 rounded">已配置批量 DNS，将应用到以下所有代理</p>
+          )}
+          {importOverwriteByName && (
+            <p className="text-xs text-[var(--color-text-muted)] bg-[var(--color-bg-secondary)] px-3 py-2 rounded">
+              已开启覆盖同名代理：导入名称与现有代理同名时，将按名称覆盖其配置并保留实例绑定
+            </p>
           )}
           <Table columns={previewColumns} data={previewList} rowKey="proxyId" maxHeight="380px" emptyText="无代理数据" />
         </div>

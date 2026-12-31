@@ -160,7 +160,7 @@ func TestBackupExportProfilePackageToPath(t *testing.T) {
 	}
 
 	zipPath := filepath.Join(root, "profile-backup.zip")
-	result, err := app.backupExportProfilePackageToPath(zipPath, []string{"profile-a"})
+	result, err := app.backupExportProfilePackageToPath(zipPath, []string{"profile-a"}, "", false)
 	if err != nil {
 		t.Fatalf("backupExportProfilePackageToPath returned error: %v", err)
 	}

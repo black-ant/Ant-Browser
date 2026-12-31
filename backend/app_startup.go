@@ -86,6 +86,7 @@ func (a *App) startup(ctx context.Context) {
 	a.startupInitRuntimeCleanup()
 	a.NotifyPendingAppUpdate()
 	a.startupInitAutoUpdateCheck()
+	a.startupReady.Store(true)
 	a.emitRuntimeEvent("app:ready")
 
 	log.Info("应用启动成功")
@@ -194,6 +195,7 @@ func (a *App) startupInitManagers(cfg *config.Config, db *database.DB) error {
 	a.browserMgr.ProxyDAO = browser.NewSQLiteProxyDAO(conn)
 	a.browserMgr.ProxyVirtualGroupDAO = browser.NewSQLiteProxyVirtualGroupDAO(conn)
 	a.browserMgr.ProxyVirtualGroupMemberStateDAO = browser.NewSQLiteProxyVirtualGroupMemberStateDAO(conn)
+	a.browserMgr.InstanceProxyChangeLogDAO = browser.NewSQLiteInstanceProxyChangeLogDAO(conn)
 	a.browserMgr.CoreDAO = browser.NewSQLiteCoreDAO(conn)
 	a.browserMgr.BookmarkDAO = browser.NewSQLiteBookmarkDAO(conn)
 	a.browserMgr.GroupDAO = browser.NewSQLiteGroupDAO(conn)
@@ -293,6 +295,12 @@ func (a *App) startupInitSpeedScheduler() {
 
 func (a *App) ensureSpeedScheduler() {
 	if a == nil || a.config == nil || a.browserMgr == nil || a.browserMgr.ProxyDAO == nil {
+		return
+	}
+	// 后台自动探测关闭时停掉调度器，避免定时测速与虚拟分组探测继续消耗代理流量。
+	// 手动测速 / IP 健康检测不经过调度器，仍可正常使用。
+	if !a.config.ProxyCheck.IsBackgroundAutoProbeEnabled() {
+		a.stopSpeedScheduler()
 		return
 	}
 	interval, failureRetry, schedulerConcurrency := a.proxySpeedSchedule()

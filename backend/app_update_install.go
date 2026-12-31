@@ -5,12 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,6 +24,11 @@ const (
 	updatePendingEvent   = "app:update:pending"
 	updatePendingFile    = "update-pending.json"
 	downloadedUpdateFile = "downloaded-update.json"
+
+	// 代理链路经常在单个连接中途断开；按 Range 续传比整包重下稳定得多。
+	updateDownloadMaxAttempts    = 8
+	updateDownloadRetryBaseDelay = 1500 * time.Millisecond
+	updateDownloadRetryMaxDelay  = 10 * time.Second
 )
 
 // UpdateProgress 是更新下载/安装进度事件的数据。
@@ -85,7 +92,8 @@ func (a *App) loadDownloadedUpdate() *downloadedUpdateInfo {
 }
 
 // GetDownloadedAppUpdate 返回本地已下载、待安装的更新包，供重启后继续安装。
-// 更新功能已关闭、版本已安装或安装包已丢失时返回 nil：这几种情况都无需再提示安装。
+// 更新功能已关闭、下载包版本低于当前版本或安装包已丢失时返回 nil。
+// 同版本包保留：允许主动重新下载并安装当前版本（如重装、验证安装流程）。
 func (a *App) GetDownloadedAppUpdate() *AppDownloadedUpdate {
 	if a == nil || a.config == nil || !a.config.Update.IsEnabled() {
 		return nil
@@ -94,7 +102,7 @@ func (a *App) GetDownloadedAppUpdate() *AppDownloadedUpdate {
 	if downloaded == nil {
 		return nil
 	}
-	if comparison, err := compareUpdateVersions(a.appVersion(), downloaded.Version); err != nil || comparison >= 0 {
+	if comparison, err := compareUpdateVersions(a.appVersion(), downloaded.Version); err != nil || comparison > 0 {
 		return nil
 	}
 	installerPath := a.updateDataPath("updates", downloaded.Version, downloaded.AssetName)
@@ -119,6 +127,24 @@ func (a *App) OpenUpdatePackageLocation() error {
 		return fmt.Errorf("更新包不存在，请重新下载")
 	}
 	return revealFileInFileManager(installerPath)
+}
+
+// OpenDefaultDownloadFolder 在系统文件管理器中打开当前用户的默认下载文件夹。
+func (a *App) OpenDefaultDownloadFolder() error {
+	dir, err := defaultDownloadFolder()
+	if err != nil || strings.TrimSpace(dir) == "" {
+		return fmt.Errorf("无法定位默认下载文件夹")
+	}
+	if _, statErr := os.Stat(dir); statErr != nil {
+		if os.IsNotExist(statErr) {
+			if mkErr := os.MkdirAll(dir, 0o755); mkErr != nil {
+				return fmt.Errorf("默认下载文件夹不存在且创建失败: %s", dir)
+			}
+		} else {
+			return fmt.Errorf("无法访问默认下载文件夹: %s", dir)
+		}
+	}
+	return openFolderInFileManager(dir)
 }
 
 // ClearDownloadedAppUpdate 丢弃已下载待安装的更新包，同时清掉安装文件避免占用磁盘。
@@ -189,14 +215,16 @@ func (a *App) updateAsset(version string, assetKey string, proxyConfig string, p
 		return AppUpdateAsset{}, "", fmt.Errorf("获取更新信息失败: %s", info.Error)
 	}
 	if version == "" {
-		if !info.UpdateAvailable {
+		if !info.OK || info.LatestVersion == "" {
 			return AppUpdateAsset{}, "", fmt.Errorf("当前已是最新版本")
 		}
 		version = info.LatestVersion
-	} else if comparison, compareErr := compareUpdateVersions(info.CurrentVersion, version); compareErr != nil {
+	}
+	// 允许下载安装与当前版本相同的包（重装/验证安装流程），但只允许版本不高于当前版本：
+	// 预览通道的最新预发布版本可能低于当前正式版，这里必须拦住降级。
+	if comparison, compareErr := compareUpdateVersions(info.CurrentVersion, version); compareErr != nil {
 		return AppUpdateAsset{}, "", fmt.Errorf("版本号无效: %s", version)
-	} else if comparison >= 0 {
-		// 预览通道的最新预发布版本可能低于当前正式版，这里必须拦住，避免“更新”成更低版本。
+	} else if comparison > 0 {
 		return AppUpdateAsset{}, "", fmt.Errorf("当前已是最新版本")
 	}
 	asset, ok := info.Assets[assetKey]
@@ -231,11 +259,12 @@ func (a *App) downloadAppUpdate(version string, assetKey string, proxyConfig str
 	if err != nil {
 		return err
 	}
-	client, err := a.updateDownloadHTTPClientFor(proxyConfig, proxyID)
+	client, releaseProxy, err := a.updatePinnedDownloadHTTPClientFor(proxyConfig, proxyID)
 	if err != nil {
 		return fmt.Errorf("更新代理配置错误: %w", err)
 	}
-	return a.startBackgroundTask(func(ctx context.Context) {
+	taskErr := a.startBackgroundTask(func(ctx context.Context) {
+		defer releaseProxy()
 		log := logger.New("AppUpdate")
 		emit := func(phase string, progress int, message string) {
 			a.emitUpdateProgress(ctx, phase, progress, message)
@@ -247,9 +276,14 @@ func (a *App) downloadAppUpdate(version string, assetKey string, proxyConfig str
 		}
 		log.Info("应用更新包已下载", logger.F("version", version), logger.F("path", a.updateDataPath("updates", version, asset.Name)))
 	})
+	if taskErr != nil {
+		releaseProxy()
+	}
+	return taskErr
 }
 
 // downloadUpdatePackage 下载安装包并做 SHA256 校验与落盘；返回的错误文本直接展示给用户。
+// 代理链路中单个连接中断很常见，这里按 HTTP Range 续传，避免每次从头下载。
 func (a *App) downloadUpdatePackage(ctx context.Context, version string, asset AppUpdateAsset, client *http.Client, emit func(phase string, progress int, message string)) error {
 	emit("resolving", 5, "准备下载更新包")
 
@@ -259,61 +293,165 @@ func (a *App) downloadUpdatePackage(ctx context.Context, version string, asset A
 	}
 	targetPath := filepath.Join(targetDir, asset.Name)
 	tempPath := targetPath + ".part"
-	// 下载或校验中途失败时不留下半成品；成功 rename 后该路径已不存在，删除是空操作。
-	defer func() { _ = os.Remove(tempPath) }()
-	out, err := os.Create(tempPath)
-	if err != nil {
-		return fmt.Errorf("创建临时文件失败: %s", err.Error())
-	}
-	defer out.Close()
+	// 网络中断时保留 .part 供下次续传；协议/校验错误仍按原行为清理。
+	keepPartial := false
+	defer func() {
+		if !keepPartial {
+			_ = os.Remove(tempPath)
+		}
+	}()
 
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.URL, nil)
-	if err != nil {
-		return fmt.Errorf("创建下载请求失败: %s", err.Error())
-	}
-	request.Header.Set("User-Agent", "Ant-Browser-Updater/"+a.appVersion())
-	response, err := client.Do(request)
-	if err != nil {
-		return fmt.Errorf("下载更新包失败: %s", err.Error())
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("下载更新包失败: HTTP %d", response.StatusCode)
-	}
-
-	total := response.ContentLength
-	var written int64
-	buffer := make([]byte, 128*1024)
+	log := logger.New("AppUpdate")
+	total := int64(0)
+	written := int64(0)
 	lastPercent := -1
-	for {
-		readCount, readErr := response.Body.Read(buffer)
-		if readCount > 0 {
-			count, writeErr := out.Write(buffer[:readCount])
-			written += int64(count)
-			if writeErr != nil {
-				return fmt.Errorf("写入更新包失败: %s", writeErr.Error())
+	var lastErr error
+	completed := false
+
+	for attempt := 1; attempt <= updateDownloadMaxAttempts && !completed; attempt++ {
+		resume, err := partialDownloadSize(tempPath)
+		if err != nil {
+			return fmt.Errorf("读取已下载进度失败: %s", err.Error())
+		}
+		written = resume
+
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.URL, nil)
+		if err != nil {
+			return fmt.Errorf("创建下载请求失败: %s", err.Error())
+		}
+		request.Header.Set("User-Agent", "Ant-Browser-Updater/"+a.appVersion())
+		if resume > 0 {
+			request.Header.Set("Range", fmt.Sprintf("bytes=%d-", resume))
+		}
+		response, err := client.Do(request)
+		if err != nil {
+			lastErr = err
+			keepPartial = true
+			log.Warn("下载更新请求失败，准备重试", logger.F("attempt", attempt), logger.F("error", err.Error()))
+			if attempt == updateDownloadMaxAttempts {
+				break
 			}
-			if total > 0 {
-				percent := 5 + int(written*70/total)
-				if percent != lastPercent {
-					lastPercent = percent
-					emit("downloading", percent, fmt.Sprintf("下载中 %d%%", percent))
+			if waitErr := waitForDownloadRetry(ctx, attempt); waitErr != nil {
+				return fmt.Errorf("下载更新包失败: %s", waitErr.Error())
+			}
+			continue
+		}
+
+		restart := false
+		switch response.StatusCode {
+		case http.StatusOK:
+			// 服务端忽略了 Range，只能从头开始。
+			restart = resume > 0
+		case http.StatusPartialContent:
+			restart = parseContentRangeStart(response.Header.Get("Content-Range"), resume) != resume
+		case http.StatusRequestedRangeNotSatisfiable:
+			restart = true
+		default:
+			_ = response.Body.Close()
+			return fmt.Errorf("下载更新包失败: HTTP %d", response.StatusCode)
+		}
+		if restart {
+			_ = response.Body.Close()
+			if err := os.Truncate(tempPath, 0); err != nil && !os.IsNotExist(err) {
+				return fmt.Errorf("重置下载进度失败: %s", err.Error())
+			}
+			written = 0
+			total = 0
+			lastPercent = -1
+			lastErr = fmt.Errorf("续传位置不被接受，已从头重试")
+			if attempt == updateDownloadMaxAttempts {
+				break
+			}
+			if waitErr := waitForDownloadRetry(ctx, attempt); waitErr != nil {
+				return fmt.Errorf("下载更新包失败: %s", waitErr.Error())
+			}
+			continue
+		}
+
+		out, err := os.OpenFile(tempPath, os.O_CREATE|os.O_WRONLY, 0o644)
+		if err != nil {
+			_ = response.Body.Close()
+			return fmt.Errorf("创建临时文件失败: %s", err.Error())
+		}
+		if _, err := out.Seek(resume, io.SeekStart); err != nil {
+			_ = out.Close()
+			_ = response.Body.Close()
+			return fmt.Errorf("定位下载进度失败: %s", err.Error())
+		}
+		if response.StatusCode == http.StatusPartialContent {
+			total = resume + response.ContentLength
+		} else {
+			total = response.ContentLength
+		}
+
+		buffer := make([]byte, 128*1024)
+		attemptCompleted := false
+		for {
+			readCount, readErr := response.Body.Read(buffer)
+			if readCount > 0 {
+				count, writeErr := out.Write(buffer[:readCount])
+				written += int64(count)
+				if writeErr != nil {
+					_ = out.Close()
+					_ = response.Body.Close()
+					return fmt.Errorf("写入更新包失败: %s", writeErr.Error())
+				}
+				if total > 0 {
+					percent := 5 + int(written*70/total)
+					if percent > lastPercent {
+						lastPercent = percent
+						emit("downloading", percent, fmt.Sprintf("下载中 %d%%", percent))
+					}
 				}
 			}
-		}
-		if readErr != nil {
-			if readErr != io.EOF {
-				return fmt.Errorf("下载更新包失败: %s", readErr.Error())
+			if readErr != nil {
+				if errors.Is(readErr, io.EOF) {
+					attemptCompleted = true
+				} else {
+					lastErr = readErr
+				}
+				break
 			}
+		}
+		syncErr := out.Sync()
+		closeErr := out.Close()
+		_ = response.Body.Close()
+		if syncErr != nil {
+			return fmt.Errorf("写入更新包失败: %s", syncErr.Error())
+		}
+		if closeErr != nil {
+			return fmt.Errorf("关闭更新包失败: %s", closeErr.Error())
+		}
+
+		if attemptCompleted && (total <= 0 || written >= total) {
+			completed = true
 			break
 		}
+		keepPartial = true
+		if attemptCompleted {
+			lastErr = fmt.Errorf("下载不完整：%d/%d 字节", written, total)
+		}
+		log.Warn("下载更新连接中断，准备续传",
+			logger.F("attempt", attempt),
+			logger.F("resume_bytes", written),
+			logger.F("error", lastErr),
+		)
+		emit("downloading", maxInt(lastPercent, 5), fmt.Sprintf("连接中断，正在续传（%d/%d）", attempt+1, updateDownloadMaxAttempts))
+		if attempt == updateDownloadMaxAttempts {
+			break
+		}
+		if waitErr := waitForDownloadRetry(ctx, attempt); waitErr != nil {
+			return fmt.Errorf("下载更新包失败: %s", waitErr.Error())
+		}
 	}
-	if err := out.Sync(); err != nil {
-		return fmt.Errorf("写入更新包失败: %s", err.Error())
+
+	if !completed {
+		keepPartial = true
+		return fmt.Errorf("下载更新包失败（已重试 %d 次，保留 %d 字节续传进度）：%v", updateDownloadMaxAttempts, written, lastErr)
 	}
-	if err := out.Close(); err != nil {
-		return fmt.Errorf("关闭更新包失败: %s", err.Error())
-	}
+	// 下载已完整，进入校验/落盘阶段：此前重试可能把 keepPartial 置为 true，
+	// 这里复位，保证 SHA256 校验失败或落盘失败时按协议错误清理 .part，不留坏包。
+	keepPartial = false
 
 	emit("verifying", 80, "校验更新包")
 	if a.config.Update.VerifySHA256() && strings.TrimSpace(asset.SHA256) != "" {
@@ -337,6 +475,63 @@ func (a *App) downloadUpdatePackage(ctx context.Context, version string, asset A
 	}
 	emit("done", 100, "更新包已就绪，可以退出并安装")
 	return nil
+}
+
+func partialDownloadSize(path string) (int64, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	return info.Size(), nil
+}
+
+func parseContentRangeStart(header string, fallback int64) int64 {
+	value := strings.TrimSpace(header)
+	if !strings.HasPrefix(strings.ToLower(value), "bytes ") {
+		return fallback
+	}
+	rangePart := strings.SplitN(strings.TrimSpace(value[len("bytes "):]), "/", 2)[0]
+	separator := strings.Index(rangePart, "-")
+	if separator <= 0 {
+		return fallback
+	}
+	start, err := strconv.ParseInt(strings.TrimSpace(rangePart[:separator]), 10, 64)
+	if err != nil || start < 0 {
+		return fallback
+	}
+	return start
+}
+
+func waitForDownloadRetry(ctx context.Context, attempt int) error {
+	shift := attempt - 1
+	if shift < 0 {
+		shift = 0
+	}
+	if shift > 4 {
+		shift = 4
+	}
+	delay := updateDownloadRetryBaseDelay * time.Duration(1<<shift)
+	if delay > updateDownloadRetryMaxDelay {
+		delay = updateDownloadRetryMaxDelay
+	}
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func maxInt(left int, right int) int {
+	if left > right {
+		return left
+	}
+	return right
 }
 
 func sha256File(path string) (string, error) {

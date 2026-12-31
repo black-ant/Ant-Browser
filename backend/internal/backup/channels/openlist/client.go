@@ -30,6 +30,9 @@ const (
 
 	TransferTimeout            = 2 * time.Hour
 	ControlTimeout             = time.Minute
+	// UploadResponseHeaderTimeout 覆盖大文件上传后等待远端同步完成的时间。
+	// 控制类请求仍由 ControlTimeout 的 context 超时约束，不受影响。
+	UploadResponseHeaderTimeout = 15 * time.Minute
 	DefaultUploadRateLimitMBps = 0
 	maxUploadRateLimitMBps     = 1024 * 1024
 	bytesPerMegabyte           = 1024 * 1024
@@ -48,10 +51,11 @@ type Config struct {
 type File = channels.File
 
 type Client struct {
-	config         Config
-	baseURL        *url.URL
-	httpClient     *http.Client
-	controlTimeout time.Duration
+	config            Config
+	baseURL           *url.URL
+	httpClient        *http.Client
+	uploadHTTPClient  *http.Client
+	controlTimeout    time.Duration
 }
 
 func (c *Client) ID() channels.ID {
@@ -86,14 +90,15 @@ func NewClient(cfg Config) (*Client, error) {
 	cfg.BaseURL = baseURL.String()
 	cfg.RemotePath = remotePath
 	return &Client{
-		config:         cfg,
-		baseURL:        baseURL,
-		httpClient:     newHTTPClient(),
-		controlTimeout: ControlTimeout,
+		config:           cfg,
+		baseURL:          baseURL,
+		httpClient:       newHTTPClient(ControlTimeout),
+		uploadHTTPClient: newHTTPClient(UploadResponseHeaderTimeout),
+		controlTimeout:   ControlTimeout,
 	}, nil
 }
 
-func newHTTPClient() *http.Client {
+func newHTTPClient(responseHeaderTimeout time.Duration) *http.Client {
 	client := &http.Client{
 		Timeout: TransferTimeout,
 	}
@@ -113,7 +118,7 @@ func newHTTPClient() *http.Client {
 		return client
 	}
 	transport = transport.Clone()
-	transport.ResponseHeaderTimeout = ControlTimeout
+	transport.ResponseHeaderTimeout = responseHeaderTimeout
 	client.Transport = transport
 	return client
 }
@@ -252,22 +257,26 @@ func (c *Client) uploadFile(ctx context.Context, localPath, cleanName, artifactN
 
 	if err := c.put(ctx, cleanName, file, info.Size(), progress); err != nil {
 		committed := isCommittedUploadError(err)
-		if isTimeoutError(err) || committed {
+		// AntCopy 已确认「虚拟盘文件已写入」即视为上传成功；下游多目标同步由 AntCopy 负责，
+		// 即使回查虚拟盘返回 404（同步后清理）或大小不一致，也不再判失败或删除文件。
+		if committed {
+			reportUploadVerification(progress, info.Size())
+			return channels.UploadOutcome{
+				File: channels.File{
+					Name:       cleanName,
+					Size:       info.Size(),
+					ModifiedAt: time.Now().Format(time.RFC3339),
+				},
+				Warning: uploadWarning(err, committed),
+			}, nil
+		}
+		if isTimeoutError(err) {
 			reportUploadVerification(progress, info.Size())
 			verifyCtx, verifyCancel := c.cleanupContext(ctx)
 			remoteFile, verifyErr := c.stat(verifyCtx, cleanName)
 			verifyCancel()
 			if verifyErr == nil && remoteFile.Size == info.Size() {
-				return channels.UploadOutcome{
-					File:    remoteFile,
-					Warning: uploadWarning(err, committed),
-				}, nil
-			}
-			if committed {
-				if verifyErr != nil {
-					return channels.UploadOutcome{}, fmt.Errorf(`upload %s failed after OpenList reported the file was written: %w (remote verification failed: %v; remote file was left in place)`, artifactName, err, verifyErr)
-				}
-				return channels.UploadOutcome{}, fmt.Errorf(`upload %s failed after OpenList reported the file was written: %w (remote size mismatch: local=%d remote=%d; remote file was left in place)`, artifactName, err, info.Size(), remoteFile.Size)
+				return channels.UploadOutcome{File: remoteFile}, nil
 			}
 		}
 		cleanupCtx, cleanupCancel := c.cleanupContext(ctx)
@@ -333,9 +342,9 @@ func uploadWarning(err error, committed bool) string {
 	}
 	var responseErr *remoteHTTPError
 	if errors.As(err, &responseErr) && strings.TrimSpace(responseErr.committedMessage) != `` {
-		return fmt.Sprintf(`%s；远端文件大小已校验`, strings.TrimSpace(responseErr.committedMessage))
+		return fmt.Sprintf(`%s；文件已写入 AntCopy，其余目标同步由 AntCopy 负责`, strings.TrimSpace(responseErr.committedMessage))
 	}
-	return `OpenList 已报告文件写入虚拟盘，但目标同步失败；远端文件大小已校验`
+	return `OpenList 已报告文件写入虚拟盘；其余目标同步由 AntCopy 负责`
 }
 
 func (c *Client) Download(ctx context.Context, fileName, localPath string) error {
@@ -685,7 +694,11 @@ func (c *Client) requestAtPath(ctx context.Context, method, remotePath string, b
 			request.Header.Set(`Authorization`, `Bearer `+token)
 		}
 	}
-	response, err := c.httpClient.Do(request)
+	httpClient := c.httpClient
+	if method == http.MethodPut {
+		httpClient = c.uploadHTTPClient
+	}
+	response, err := httpClient.Do(request)
 	if err != nil {
 		return nil, fmt.Errorf(`remote request failed: %w`, err)
 	}

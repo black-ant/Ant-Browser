@@ -1,4 +1,4 @@
-﻿import type { BrowserProxy, ProxyBridgeWarmupResult, ProxyCoreDownloadInfoResult, ProxyCoreStatusResult, ProxyIPHealthResult, ProxyLocationResolveResult, ProxyMissingCleanupResult, ProxySourceRefreshResult, ProxySpeedTestResult, ProxyVirtualGroupHealth, ProxyVirtualGroupProbeResult, SourceAlignRecord } from '../types'
+﻿import type { BrowserProxy, InstanceProxyChangeLog, ProxyBridgeWarmupResult, ProxyCoreDownloadInfoResult, ProxyCoreStatusResult, ProxyIPHealthResult, ProxyLocationResolveResult, ProxyMissingCleanupResult, ProxySourceRefreshResult, ProxySpeedTestResult, ProxyVirtualGroupHealth, ProxyVirtualGroupProbeResult, SourceAlignRecord } from '../types'
 import { getBindings, getGoApp, getMockProxies, nowISOString, setMockProxies } from './runtime'
 
 import type { BrowserProxyVirtualGroup } from '../types'
@@ -20,6 +20,7 @@ function normalizeBrowserProxyVirtualGroup(value: unknown): BrowserProxyVirtualG
     memberGroupNames: Array.isArray(source.memberGroupNames)
       ? source.memberGroupNames.filter((item): item is string => typeof item === 'string').map(item => item.trim()).filter(Boolean)
       : [],
+    prewarmTunnelOnLaunch: source.prewarmTunnelOnLaunch === true,
     sortOrder: typeof source.sortOrder === 'number' ? source.sortOrder : 0,
     createdAt: typeof source.createdAt === 'string' ? source.createdAt : undefined,
     updatedAt: typeof source.updatedAt === 'string' ? source.updatedAt : undefined,
@@ -123,6 +124,38 @@ export async function fetchBrowserProxyVirtualGroups(): Promise<BrowserProxyVirt
     )
   }
   return normalizeBrowserProxyVirtualGroups(mockProxyVirtualGroups)
+}
+
+export interface GroupPrewarmConfig {
+  groupName: string
+  prewarmTunnelOnLaunch: boolean
+}
+
+export async function fetchGroupPrewarmConfigs(): Promise<GroupPrewarmConfig[]> {
+  const bindings: any = await getBindings()
+  if (bindings?.GroupPrewarmConfigList) {
+    const list = await withBackendStartupRetry(() => bindings.GroupPrewarmConfigList())
+    return Array.isArray(list) ? list : []
+  }
+  return []
+}
+
+export async function saveGroupPrewarmConfig(groupName: string, enabled: boolean): Promise<boolean> {
+  const bindings: any = await getBindings()
+  if (bindings?.SaveGroupPrewarmConfig) {
+    await bindings.SaveGroupPrewarmConfig(groupName, enabled)
+    return true
+  }
+  return false
+}
+
+export async function saveVirtualGroupPrewarmConfig(groupId: string, enabled: boolean): Promise<boolean> {
+  const bindings: any = await getBindings()
+  if (bindings?.SaveVirtualGroupPrewarmConfig) {
+    await bindings.SaveVirtualGroupPrewarmConfig(groupId, enabled)
+    return true
+  }
+  return false
 }
 
 export async function fetchBrowserProxyVirtualGroupHealth(): Promise<ProxyVirtualGroupHealth[]> {
@@ -255,7 +288,7 @@ export async function saveBrowserProxies(proxies: BrowserProxy[]): Promise<boole
 }
 
 /**
- * 清理订阅刷新后标记为异常的节点。
+ * 清理订阅刷新后标记为已失效的节点。
  * dryRun=true 只做引用检查与统计，不落盘；后端会跳过仍被实例绑定或虚拟分组引用的行。
  */
 export async function cleanupMissingProxies(sourceId = '', dryRun = false): Promise<ProxyMissingCleanupResult> {
@@ -276,10 +309,10 @@ export async function cleanupMissingProxies(sourceId = '', dryRun = false): Prom
   if (goApp?.BrowserProxyCleanupMissing) {
     return (await withBackendStartupRetry(() => goApp.BrowserProxyCleanupMissing(trimmed, dryRun))) || emptyResult
   }
-  throw new Error('当前环境不支持清理异常节点')
+  throw new Error('当前环境不支持清理已失效节点')
 }
 
-/** 刷新订阅源：后端统一匹配（名称 → 同国家 → 标记异常），与定时刷新同一条链路 */
+/** 刷新订阅源：后端统一匹配（名称 → 同国家 → 标记已失效），与定时刷新同一条链路 */
 export async function refreshProxySource(sourceId: string, proxyId = ''): Promise<ProxySourceRefreshResult> {
   const bindings: any = await getBindings()
   const trimmedSourceId = sourceId.trim()
@@ -560,4 +593,30 @@ export async function browserProxyCoreOpenLocal(core: string, goos: string, goar
     return true
   }
   return false
+}
+
+/** 读取实例代理变更记录（最新在前；后端持久化到 SQLite） */
+export async function fetchInstanceProxyChangeLogs(limit = 100): Promise<InstanceProxyChangeLog[]> {
+  const bindings: any = await getBindings()
+  if (bindings?.BrowserInstanceProxyChangeLogs) {
+    return (await bindings.BrowserInstanceProxyChangeLogs(limit)) || []
+  }
+  const goApp = getGoApp()
+  if (goApp?.BrowserInstanceProxyChangeLogs) {
+    return (await goApp.BrowserInstanceProxyChangeLogs(limit)) || []
+  }
+  return []
+}
+
+/** 清空实例代理变更记录 */
+export async function clearInstanceProxyChangeLogs(): Promise<void> {
+  const bindings: any = await getBindings()
+  if (bindings?.ClearBrowserInstanceProxyChangeLogs) {
+    await bindings.ClearBrowserInstanceProxyChangeLogs()
+    return
+  }
+  const goApp = getGoApp()
+  if (goApp?.ClearBrowserInstanceProxyChangeLogs) {
+    await goApp.ClearBrowserInstanceProxyChangeLogs()
+  }
 }
