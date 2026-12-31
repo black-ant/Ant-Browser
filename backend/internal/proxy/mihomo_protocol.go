@@ -38,6 +38,12 @@ func validateMihomoOnlyProtocol(proxyConfig string) error {
 	if getMapString(node, "server") == "" {
 		return fmt.Errorf("%s 节点缺少 server", nodeType)
 	}
+	if nodeType == "mieru" {
+		if getMapInt(node, "port") == 0 && strings.TrimSpace(getMapString(node, "port-range")) == "" {
+			return fmt.Errorf("mieru 节点缺少 port/port-range")
+		}
+		return nil
+	}
 	if getMapInt(node, "port") == 0 {
 		return fmt.Errorf("%s 节点缺少 port", nodeType)
 	}

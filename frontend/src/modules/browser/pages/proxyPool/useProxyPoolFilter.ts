@@ -60,8 +60,14 @@ function compareByColumn(
       return compareText(a.type || '', b.type || '')
     case 'server':
       return compareText(a.server || '', b.server || '')
-    case 'port':
-      return (a.port || 0) - (b.port || 0)
+    case 'port': {
+      const portValue = (port: number | string) => {
+        if (typeof port === 'number') return port
+        const start = parseInt(port, 10)
+        return Number.isFinite(start) ? start : 0
+      }
+      return portValue(a.port || 0) - portValue(b.port || 0)
+    }
     case 'latency': {
       const [rankA, valA] = getLatencySortTuple(latencyMap, a.proxyId)
       const [rankB, valB] = getLatencySortTuple(latencyMap, b.proxyId)

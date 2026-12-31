@@ -51,6 +51,9 @@ func clashNodeEndpoint(configText string) string {
 	}
 	server := strings.TrimSpace(fmt.Sprint(item["server"]))
 	port := strings.TrimSpace(fmt.Sprint(item["port"]))
+	if port == "" || port == "<nil>" {
+		port = strings.TrimSpace(fmt.Sprint(item["port-range"]))
+	}
 	typ := strings.ToLower(strings.TrimSpace(fmt.Sprint(item["type"])))
 	if server == "" || port == "" || typ == "" || server == "<nil>" || port == "<nil>" || typ == "<nil>" {
 		return ""

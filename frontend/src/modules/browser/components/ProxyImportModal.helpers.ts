@@ -60,7 +60,7 @@ function parseChainSocks5Config(proxyConfig: string): ChainSocks5Config | null {
   }
 }
 
-export function parseProxyInfo(proxyConfig: string): { type: string; server: string; port: number } {
+export function parseProxyInfo(proxyConfig: string): { type: string; server: string; port: number | string } {
   const cfg = proxyConfig.trim()
   if (cfg === 'direct://') return { type: 'direct', server: '-', port: 0 }
 
@@ -82,7 +82,9 @@ export function parseProxyInfo(proxyConfig: string): { type: string; server: str
   try {
     const parsed = yaml.load(cfg) as ClashProxy[] | ClashProxy
     const proxy = Array.isArray(parsed) ? parsed[0] : parsed
-    return { type: proxy?.type || '-', server: proxy?.server || '-', port: proxy?.port || 0 }
+    const portRange = proxy?.['port-range']
+    const port = proxy?.port || (portRange !== undefined && portRange !== null && String(portRange).trim() ? String(portRange).trim() : 0)
+    return { type: proxy?.type || '-', server: proxy?.server || '-', port }
   } catch {
     return { type: '-', server: '-', port: 0 }
   }

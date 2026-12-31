@@ -668,3 +668,14 @@ func TestApplyFetchedSubscriptionDNS(t *testing.T) {
 		t.Fatalf("缺少 dns 字段不得清空已有配置: %q", meta.DnsServers)
 	}
 }
+
+func TestClashNodeEndpointFallsBackToPortRange(t *testing.T) {
+	cfg := "- name: HK Mieru\n  type: mieru\n  server: a.example.com\n  port-range: 3721-3725\n"
+	if got := clashNodeEndpoint(cfg); got != "a.example.com:3721-3725:mieru" {
+		t.Fatalf("clashNodeEndpoint = %q, want a.example.com:3721-3725:mieru", got)
+	}
+	// 有显式 port 时优先使用 port
+	if got := clashNodeEndpoint("- name: HK\n  type: ss\n  server: b.example.com\n  port: 443\n"); got != "b.example.com:443:ss" {
+		t.Fatalf("clashNodeEndpoint = %q, want b.example.com:443:ss", got)
+	}
+}

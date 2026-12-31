@@ -14,7 +14,7 @@ export function ensureBuiltinProxies(proxies: BrowserProxy[]): BrowserProxy[] {
   return result
 }
 
-export function parseProxyInfo(proxyConfig: string): { type: string; server: string; port: number } {
+export function parseProxyInfo(proxyConfig: string): { type: string; server: string; port: number | string } {
   const cfg = proxyConfig.trim()
   if (cfg === 'direct://') return { type: 'direct', server: '-', port: 0 }
 
@@ -39,18 +39,25 @@ export function parseProxyInfo(proxyConfig: string): { type: string; server: str
   try {
     const parsed = yaml.load(cfg) as ClashProxy[] | ClashProxy
     const proxy = Array.isArray(parsed) ? parsed[0] : parsed
-    return { type: proxy?.type || '-', server: proxy?.server || '-', port: proxy?.port || 0 }
+    const portRange = proxy?.['port-range']
+    const port = proxy?.port || (portRange !== undefined && portRange !== null && String(portRange).trim() ? String(portRange).trim() : 0)
+    return { type: proxy?.type || '-', server: proxy?.server || '-', port }
   } catch {
     // 历史数据存在缩进损坏导致 YAML 解析失败（后端测速链路会自动修复），
     // 展示层用正则兜底提取关键字段，保证类型/服务器/端口可见。
     const typeMatch = cfg.match(/\btype:\s*([A-Za-z0-9_-]+)/)
     const serverMatch = cfg.match(/\bserver:\s*([^\s]+)/)
     const portMatch = cfg.match(/\bport:\s*(\d+)/)
+    const portRangeMatch = cfg.match(/\bport-range:\s*['"]?(\d+\s*-\s*\d+)/)
     if (typeMatch || serverMatch) {
       return {
         type: typeMatch?.[1] || '-',
         server: serverMatch?.[1] || '-',
-        port: portMatch ? parseInt(portMatch[1], 10) : 0,
+        port: portRangeMatch
+          ? portRangeMatch[1].replace(/\s+/g, '')
+          : portMatch
+            ? parseInt(portMatch[1], 10)
+            : 0,
       }
     }
     return { type: '-', server: '-', port: 0 }

@@ -89,7 +89,7 @@ export interface ProxyDisplayInfo {
   groupName: string
   type: string
   server: string
-  port: number
+  port: number | string
 }
 
 export const CHAIN_SOCKS5_PREFIX = 'chain+socks5://'

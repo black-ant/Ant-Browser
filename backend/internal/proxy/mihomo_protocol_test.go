@@ -39,6 +39,35 @@ func TestMieruClashNodeIsMihomoOnlyProtocol(t *testing.T) {
 	}
 }
 
+func TestMieruClashNodePortRangeIsValid(t *testing.T) {
+	rangeNode := `
+name: 可乐云-HK02 Mieru
+type: mieru
+server: cursor.kaolun.cn
+port-range: 3721-3725
+username: user-1
+password: pass-1
+transport: TCP
+`
+	if err := validateMihomoOnlyProtocol(rangeNode); err != nil {
+		t.Fatalf("mieru port-range 节点应通过校验: %v", err)
+	}
+	if ok, msg := ValidateProxyConfig(rangeNode, nil, ""); !ok {
+		t.Fatalf("ValidateProxyConfig rejected mieru port-range node: %s", msg)
+	}
+
+	missingPort := `
+name: 可乐云-HK03 Mieru
+type: mieru
+server: cursor.kaolun.cn
+username: user-1
+password: pass-1
+`
+	if ok, msg := ValidateProxyConfig(missingPort, nil, ""); ok || !strings.Contains(msg, "port-range") {
+		t.Fatalf("mieru 缺少 port/port-range 应明确报错: ok=%v msg=%q", ok, msg)
+	}
+}
+
 func TestMieruClashNodeBuildsMihomoNode(t *testing.T) {
 	node, err := buildMihomoNode(mieruClashNode)
 	if err != nil {

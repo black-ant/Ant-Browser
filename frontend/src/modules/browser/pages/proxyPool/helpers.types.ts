@@ -157,7 +157,7 @@ export interface ProxyDisplayInfo {
   sourceMissingSince?: string
   type: string
   server: string
-  port: number
+  port: number | string
   latencyMs?: number
   isVirtual?: boolean
   virtualGroupId?: string
