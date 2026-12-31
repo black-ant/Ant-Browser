@@ -140,7 +140,7 @@ func (s *ProxySpeedScheduler) Start() {
 	go s.loop(doneCh)
 }
 
-// Stop 停止定时任务
+// Stop 停止定时任务（等待当前一轮测速结束，供测试与需要完整收尾的场景使用）。
 func (s *ProxySpeedScheduler) Stop() {
 	s.mu.Lock()
 	if s.stopped {
@@ -162,6 +162,43 @@ func (s *ProxySpeedScheduler) Stop() {
 		<-doneCh
 	}
 	s.runWG.Wait()
+}
+
+// StopWithTimeout 发起停止并最多等待 timeout；超时返回 false，调用方可以继续退出流程。
+// 单轮测速可能在网络/代理内核上阻塞数分钟，退出应用时不能让关闭流程无限等待。
+func (s *ProxySpeedScheduler) StopWithTimeout(timeout time.Duration) bool {
+	if s == nil {
+		return true
+	}
+	s.mu.Lock()
+	if !s.stopped {
+		s.stopped = true
+		s.running = false
+		close(s.stopCh)
+	}
+	s.mu.Unlock()
+
+	done := make(chan struct{})
+	go func() {
+		s.runWG.Wait()
+		close(done)
+	}()
+	if timeout <= 0 {
+		select {
+		case <-done:
+			return true
+		default:
+			return false
+		}
+	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-done:
+		return true
+	case <-timer.C:
+		return false
+	}
 }
 
 // RunOnce 立即执行一轮测速（可手动触发）
@@ -326,10 +363,21 @@ func (s *ProxySpeedScheduler) runAll() {
 
 	sem := make(chan struct{}, s.concLimit)
 	var wg sync.WaitGroup
+submitLoop:
 	for _, job := range jobs {
 		p := job.proxy
+		s.mu.Lock()
+		stopped := s.stopped
+		s.mu.Unlock()
+		if stopped {
+			break
+		}
+		select {
+		case <-s.stopCh:
+			break submitLoop
+		case sem <- struct{}{}:
+		}
 		wg.Add(1)
-		sem <- struct{}{}
 		go func(proxy Proxy) {
 			defer wg.Done()
 			defer func() { <-sem }()

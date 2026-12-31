@@ -355,6 +355,8 @@ func (a *App) stopSpeedScheduler() {
 	if a == nil || a.speedScheduler == nil {
 		return
 	}
-	a.speedScheduler.Stop()
+	if !a.speedScheduler.StopWithTimeout(shutdownSpeedSchedulerWait) {
+		logger.New("App").Warn("等待后台测速结束超时，继续重启测速调度器")
+	}
 	a.speedScheduler = nil
 }

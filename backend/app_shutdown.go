@@ -6,7 +6,13 @@ import (
 	"os/exec"
 	goruntime "runtime"
 	"strings"
+	"sync"
+	"time"
 )
+
+// shutdownSpeedSchedulerWait 退出时等待后台测速调度器收尾的上限。
+// 一轮网络测速可能耗时数分钟，退出流程不能无限等待。
+const shutdownSpeedSchedulerWait = 2 * time.Second
 
 func (a *App) shutdown(ctx context.Context) {
 	log := logger.New("App")
@@ -96,7 +102,9 @@ func (a *App) stopRuntimeServices() {
 			a.automationMgr.StopAllTasks()
 		}
 		if a.speedScheduler != nil {
-			a.speedScheduler.Stop()
+			if !a.speedScheduler.StopWithTimeout(shutdownSpeedSchedulerWait) {
+				logger.New("App").Warn("等待后台测速结束超时，继续关闭流程")
+			}
 			a.speedScheduler = nil
 		}
 		a.stopTrackedBrowserProcesses()
@@ -120,7 +128,9 @@ func (a *App) stopAppOnlyRuntimeServices() {
 		a.automationMgr.StopAllTasks()
 	}
 	if a.speedScheduler != nil {
-		a.speedScheduler.Stop()
+		if !a.speedScheduler.StopWithTimeout(shutdownSpeedSchedulerWait) {
+			logger.New("App").Warn("等待后台测速结束超时，继续退出应用")
+		}
 		a.speedScheduler = nil
 	}
 }
@@ -137,9 +147,15 @@ func (a *App) stopTrackedBrowserProcesses() {
 	}
 	a.browserMgr.Mutex.Unlock()
 
+	var wait sync.WaitGroup
 	for _, cmd := range cmds {
-		_ = a.stopProcessCmd(cmd)
+		wait.Add(1)
+		go func(target *exec.Cmd) {
+			defer wait.Done()
+			_ = a.stopProcessCmd(target)
+		}(cmd)
 	}
+	wait.Wait()
 
 	a.browserMgr.Mutex.Lock()
 	defer a.browserMgr.Mutex.Unlock()

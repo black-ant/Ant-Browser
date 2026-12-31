@@ -240,6 +240,40 @@ func TestProxySpeedSchedulerStopWaitsForRunningTest(t *testing.T) {
 	}
 }
 
+func TestProxySpeedSchedulerStopWithTimeoutReturnsWhenTestBlocked(t *testing.T) {
+	dao := &blockingProxySpeedDAO{
+		started:  make(chan struct{}),
+		released: make(chan struct{}),
+		finished: make(chan struct{}),
+	}
+	scheduler := NewProxySpeedScheduler(dao, func(string) (bool, int64, string) {
+		close(dao.started)
+		<-dao.released
+		return true, 10, ""
+	}, time.Hour, 1)
+	scheduler.Start()
+	scheduler.RunOnce()
+	select {
+	case <-dao.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("speed test did not start")
+	}
+
+	start := time.Now()
+	if scheduler.StopWithTimeout(100 * time.Millisecond) {
+		t.Fatal("StopWithTimeout should report timeout while test is blocked")
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("StopWithTimeout blocked too long: %v", elapsed)
+	}
+	close(dao.released)
+	select {
+	case <-dao.finished:
+	case <-time.After(2 * time.Second):
+		t.Fatal("speed test did not finish")
+	}
+}
+
 func TestProxySpeedSchedulerDoesNotRunAfterStop(t *testing.T) {
 	dao := &blockingProxySpeedDAO{
 		started:  make(chan struct{}),

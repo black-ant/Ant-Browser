@@ -260,31 +260,45 @@ func needsElevatedUpdateWaiter(relaunchPath string) bool {
 }
 
 // machineInstallLocationMatches 读取 HKLM 卸载键，判断安装目录是否为机器级旧安装。
+// 安装器是 32 位 NSIS，机器级安装记录写在 WOW6432Node（32 位视图）；
+// 64 位 Go 进程默认只读 64 位视图会漏判，因此两种视图都要检查。
 func machineInstallLocationMatches(installDir string) bool {
+	target := strings.TrimRight(strings.TrimSpace(installDir), `\`)
+	if target == "" {
+		return false
+	}
+	for _, view := range []uint32{windows.KEY_WOW64_32KEY, windows.KEY_WOW64_64KEY} {
+		location, ok := readMachineInstallLocation(view)
+		if ok && location != "" && strings.EqualFold(location, target) {
+			return true
+		}
+	}
+	return false
+}
+
+func readMachineInstallLocation(registryView uint32) (string, bool) {
 	const uninstallKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\AntBrowser`
 	subKey, err := windows.UTF16PtrFromString(uninstallKey)
 	if err != nil {
-		return false
+		return "", false
 	}
 	var key windows.Handle
-	if err := windows.RegOpenKeyEx(windows.HKEY_LOCAL_MACHINE, subKey, 0, windows.KEY_READ, &key); err != nil {
-		return false
+	if err := windows.RegOpenKeyEx(windows.HKEY_LOCAL_MACHINE, subKey, 0, windows.KEY_READ|registryView, &key); err != nil {
+		return "", false
 	}
 	defer windows.RegCloseKey(key)
 
 	name, err := windows.UTF16PtrFromString("InstallLocation")
 	if err != nil {
-		return false
+		return "", false
 	}
 	var buffer [1024]uint16
 	size := uint32(len(buffer)) * 2
 	var valueType uint32
 	if err := windows.RegQueryValueEx(key, name, nil, &valueType, (*byte)(unsafe.Pointer(&buffer[0])), &size); err != nil {
-		return false
+		return "", false
 	}
-	location := strings.TrimRight(strings.TrimSpace(windows.UTF16ToString(buffer[:])), `\`)
-	target := strings.TrimRight(strings.TrimSpace(installDir), `\`)
-	return location != "" && strings.EqualFold(location, target)
+	return strings.TrimRight(strings.TrimSpace(windows.UTF16ToString(buffer[:])), `\`), true
 }
 
 // startElevatedUpdateWaiter 以 runas 动词请求 UAC 提权启动等待脚本。
