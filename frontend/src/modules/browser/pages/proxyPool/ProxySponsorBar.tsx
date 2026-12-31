@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { ArrowUpRight, Check, ChevronRight, Copy, ExternalLink, HeartHandshake, Plus, ShieldCheck, X } from 'lucide-react'
 import { Button, Card, Modal, toast } from '../../../../shared/components'
+import proxylaneLogo from '../../../../resources/images/proxylane-logo.png'
+import proxylaneMark from '../../../../resources/images/proxylane-mark.png'
 
 interface SponsorStat {
   value: string
@@ -27,6 +29,10 @@ interface SponsorItem {
   title: string
   /** 头部标题下方的副标题 */
   subtitle?: string
+  /** 合作方完整 logo（用于详情弹窗头部，白色底托展示） */
+  logo?: string
+  /** 合作方图标 mark（用于小卡片，方形底托内展示） */
+  logoMark?: string
   description: string
   ctaLabel: string
   coupon?: string
@@ -45,6 +51,8 @@ const NOTE_TONES: Record<SponsorNote['tone'], string> = {
 const SPONSORS: SponsorItem[] = [
   {
     id: 'proxylane',
+    logo: proxylaneLogo,
+    logoMark: proxylaneMark,
     tagLabel: 'ProxyLane 住宅代理',
     highlights: ['98.7% 低风险 IP', '195 国覆盖', '72h 稳定', 'HTTP / SOCKS5'],
     stats: [
@@ -161,9 +169,11 @@ export function ProxySponsorBar() {
                 <span className={
                   item.placeholder
                     ? 'flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-dashed border-[var(--color-border-default)] text-[var(--color-text-muted)]'
-                    : 'flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm transition-transform duration-200 group-hover:scale-105'
+                    : item.logoMark
+                      ? 'flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white p-0.5 shadow-sm ring-1 ring-black/10 transition-transform duration-200 group-hover:scale-105'
+                      : 'flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm transition-transform duration-200 group-hover:scale-105'
                 }>
-                  {item.placeholder ? <Plus className="h-3 w-3" /> : <ShieldCheck className="h-3 w-3" />}
+                  {item.placeholder ? <Plus className="h-3 w-3" /> : item.logoMark ? <img src={item.logoMark} alt="" className="h-full w-full object-contain" /> : <ShieldCheck className="h-3 w-3" />}
                 </span>
                 <span className="min-w-0">
                   <span className="flex items-center gap-1.5">
@@ -226,9 +236,15 @@ export function ProxySponsorBar() {
                 </div>
 
                 <div className="mt-4 flex items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/25">
-                    <ShieldCheck className="h-5 w-5 text-white" />
-                  </div>
+                  {active.logo ? (
+                    <div className="flex h-8 shrink-0 items-center justify-center rounded-lg bg-white px-2 shadow-sm ring-1 ring-white/50">
+                      <img src={active.logo} alt={active.title} className="h-4 w-auto object-contain" />
+                    </div>
+                  ) : (
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/25">
+                      <ShieldCheck className="h-5 w-5 text-white" />
+                    </div>
+                  )}
                   <div className="min-w-0">
                     <h3
                       className="text-lg font-semibold tracking-tight text-white"
