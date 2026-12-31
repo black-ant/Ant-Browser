@@ -26,6 +26,9 @@ Unicode True
 ; 历史版本默认位置，仅用于识别老用户并沿用其安装路径。
 !define INSTALL_DIR_LEGACY  "$PROGRAMFILES64\Ant Browser"
 !define ELEVATE_FLAG_INSTALL   "$TEMP\ant-browser-elevating.flag"
+; 提权重启标记通过命令行参数传递，不再写 %TEMP% 标记文件：
+; 标记文件在用户取消 UAC 或跨账户提权（%TEMP% 不同）时会残留，导致下一次运行误报权限错误。
+!define ELEVATION_MARKER      "/ANT_ELEVATED"
 !define ELEVATE_FLAG_UNINSTALL "$TEMP\ant-browser-uninstalling.flag"
 !define POWERSHELL_EXE  "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
 
@@ -310,7 +313,12 @@ Var NeedElevation
 Function .onInit
   StrCpy $InstallScope "user"
   StrCpy $ElevationAttempted ""
-  ${If} ${FileExists} "${ELEVATE_FLAG_INSTALL}"
+  ; 清理旧版本遗留的临时标记（仅兼容历史版本，新流程不再使用）
+  Delete "${ELEVATE_FLAG_INSTALL}"
+  ; 提权重启实例的参数以 /ANT_ELEVATED 开头；用它识别本轮是否为提权重启
+  ${GetParameters} $4
+  StrCpy $5 $4 13
+  ${If} $5 == "${ELEVATION_MARKER}"
     StrCpy $ElevationAttempted "1"
   ${EndIf}
 
@@ -348,26 +356,25 @@ Function EnsureElevatedForInstall
 
 elevationRequired:
   ${If} $ElevationAttempted == "1"
-    ; 上一轮提权重启仍未拿到管理员令牌（用户取消了 UAC 或选了标准账户）。
-    ; 清掉标记，让下次运行可以重新尝试，本次明确中止。
-    Delete "${ELEVATE_FLAG_INSTALL}"
+    ; 提权重启实例仍未拿到管理员令牌（例如标准账户未授权），本次明确中止，不再循环拉起。
     Call ReportInstallElevationFailure
     Return
   ${EndIf}
 
-  FileOpen $2 "${ELEVATE_FLAG_INSTALL}" w
-  FileClose $2
   ; 保留启动参数（尤其是 /S 静默标志）：自动更新会以 /S 拉起安装包，
   ; 若提权重启时丢掉参数，提权后的实例就会变成可见安装向导并阻塞等待用户操作。
   ${GetParameters} $3
+  StrCpy $4 "${ELEVATION_MARKER}"
+  ${If} $3 != ""
+    StrCpy $4 "${ELEVATION_MARKER} $3"
+  ${EndIf}
   ClearErrors
-  ExecShell "runas" "$EXEPATH" "$3"
+  ExecShell "runas" "$EXEPATH" "$4"
   IfErrors elevation_launch_failed
   Quit
 
 elevation_launch_failed:
-  ; UAC 被取消或提权启动失败：清理标记并返回非 0 退出码，避免残留标记拦截下一次安装
-  Delete "${ELEVATE_FLAG_INSTALL}"
+  ; UAC 被取消或提权启动失败：直接返回非 0 退出码，不写任何标记，下一次运行会重新请求 UAC
   SetErrorLevel 2
   Quit
 FunctionEnd
