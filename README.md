@@ -4,7 +4,7 @@
 
 [![Release](https://img.shields.io/github/v/release/black-ant/Ant-Browser?sort=semver)](https://github.com/black-ant/Ant-Browser/releases)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-blue)](https://github.com/black-ant/Ant-Browser/releases)
-[![Version](https://img.shields.io/badge/version-1.9.19-1e293b)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.9.20-1e293b)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial-lightgrey)](LICENSE)
 
 ## 合作赞助
