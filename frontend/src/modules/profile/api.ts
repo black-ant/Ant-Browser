@@ -271,6 +271,10 @@ export async function openUpdatePackageLocation(): Promise<boolean> {
   return invokeUpdateMethod('OpenUpdatePackageLocation')
 }
 
+export async function openDefaultDownloadFolder(): Promise<boolean> {
+  return invokeUpdateMethod('OpenDefaultDownloadFolder')
+}
+
 export async function checkForUpdates(): Promise<AppUpdateCheckResult> {
   const fallback: AppUpdateCheckResult = {
     ok: false,

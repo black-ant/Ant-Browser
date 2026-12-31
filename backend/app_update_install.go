@@ -129,6 +129,24 @@ func (a *App) OpenUpdatePackageLocation() error {
 	return revealFileInFileManager(installerPath)
 }
 
+// OpenDefaultDownloadFolder 在系统文件管理器中打开当前用户的默认下载文件夹。
+func (a *App) OpenDefaultDownloadFolder() error {
+	dir, err := defaultDownloadFolder()
+	if err != nil || strings.TrimSpace(dir) == "" {
+		return fmt.Errorf("无法定位默认下载文件夹")
+	}
+	if _, statErr := os.Stat(dir); statErr != nil {
+		if os.IsNotExist(statErr) {
+			if mkErr := os.MkdirAll(dir, 0o755); mkErr != nil {
+				return fmt.Errorf("默认下载文件夹不存在且创建失败: %s", dir)
+			}
+		} else {
+			return fmt.Errorf("无法访问默认下载文件夹: %s", dir)
+		}
+	}
+	return openFolderInFileManager(dir)
+}
+
 // ClearDownloadedAppUpdate 丢弃已下载待安装的更新包，同时清掉安装文件避免占用磁盘。
 func (a *App) ClearDownloadedAppUpdate() error {
 	downloaded := a.loadDownloadedUpdate()

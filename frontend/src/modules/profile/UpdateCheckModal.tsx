@@ -9,6 +9,7 @@ import {
   checkAppUpdateVersion,
   downloadAppUpdateWithChannel,
   getDownloadedAppUpdate,
+  openDefaultDownloadFolder,
   openUpdatePackageLocation,
 } from './api'
 import { ProxyNodeSelect } from './ProxyNodeSelect'
@@ -224,6 +225,17 @@ export function UpdateCheckModal({ open, onClose, currentVersion }: UpdateCheckM
       }
     } catch (error: any) {
       toast.error(resolveUpdateError(error, '打开文件位置失败'))
+    }
+  }
+
+  const handleOpenDownloadFolder = async () => {
+    try {
+      const opened = await openDefaultDownloadFolder()
+      if (!opened) {
+        toast.error('当前环境不支持打开下载文件夹')
+      }
+    } catch (error: any) {
+      toast.error(resolveUpdateError(error, '打开下载文件夹失败'))
     }
   }
 
@@ -454,15 +466,26 @@ export function UpdateCheckModal({ open, onClose, currentVersion }: UpdateCheckM
                   {downloaded.installerPath}
                 </span>
               </div>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="shrink-0"
-                onClick={() => { void handleOpenLocation() }}
-              >
-                <FolderOpen className="h-3.5 w-3.5" />
-                打开地址
-              </Button>
+              <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="shrink-0"
+                  onClick={() => { void handleOpenLocation() }}
+                >
+                  <FolderOpen className="h-3.5 w-3.5" />
+                  打开地址
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="shrink-0"
+                  onClick={() => { void handleOpenDownloadFolder() }}
+                >
+                  <FolderOpen className="h-3.5 w-3.5" />
+                  打开下载文件夹
+                </Button>
+              </div>
             </div>
           ) : downloading || progress?.phase === 'error' ? (
             <div className="rounded-lg border border-[var(--color-border-muted)] px-3 py-2">

@@ -830,6 +830,10 @@ export function OpenCorePath(arg1) {
   return window['go']['main']['App']['OpenCorePath'](arg1);
 }
 
+export function OpenDefaultDownloadFolder() {
+  return window['go']['main']['App']['OpenDefaultDownloadFolder']();
+}
+
 export function OpenProjectRoot() {
   return window['go']['main']['App']['OpenProjectRoot']();
 }
