@@ -5,38 +5,51 @@ import (
 	"net"
 	"strconv"
 
+	"ant-chrome/backend/internal/config"
 	"ant-chrome/backend/internal/launchcode"
 	"ant-chrome/backend/internal/logger"
 )
 
-func (a *App) SaveLaunchServerSettings(port int) (map[string]interface{}, error) {
+func (a *App) SaveLaunchServerSettings(port int, listenHost string) (map[string]interface{}, error) {
 	if a.config == nil {
 		return nil, fmt.Errorf("launch server config is not initialized")
 	}
 	if port < 1 || port > 65535 {
 		return nil, fmt.Errorf("端口必须在 1-65535 之间")
 	}
+	host, err := config.NormalizeLaunchServerListenHost(listenHost)
+	if err != nil {
+		return nil, err
+	}
 
 	currentPort := 0
+	currentHost := config.LaunchServerListenHost(a.config.LaunchServer.ListenHost)
 	if a.launchServer != nil {
 		currentPort = a.launchServer.Port()
+		currentHost = a.launchServer.ListenHost()
 	}
-	if currentPort != port {
-		if err := ensureLaunchServerPortAvailable(port); err != nil {
+	portChanged := currentPort != port
+	hostChanged := currentHost != host
+	if portChanged {
+		if err := ensureLaunchServerPortAvailable(host, port); err != nil {
 			return nil, err
 		}
 	}
 
 	previousPort := a.config.LaunchServer.Port
+	previousHost := a.config.LaunchServer.ListenHost
 	a.config.LaunchServer.Port = port
+	a.config.LaunchServer.ListenHost = host
 	if err := a.config.Save(a.resolveAppPath("config.yaml")); err != nil {
 		a.config.LaunchServer.Port = previousPort
+		a.config.LaunchServer.ListenHost = previousHost
 		return nil, err
 	}
 
-	if currentPort != port {
-		if err := a.restartLaunchServer(port); err != nil {
+	if a.launchServer != nil && (portChanged || hostChanged) {
+		if err := a.restartLaunchServer(port, host); err != nil {
 			a.config.LaunchServer.Port = previousPort
+			a.config.LaunchServer.ListenHost = previousHost
 			_ = a.config.Save(a.resolveAppPath("config.yaml"))
 			return nil, err
 		}
@@ -45,15 +58,16 @@ func (a *App) SaveLaunchServerSettings(port int) (map[string]interface{}, error)
 	return a.GetLaunchServerInfo(), nil
 }
 
-func ensureLaunchServerPortAvailable(port int) error {
-	listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+func ensureLaunchServerPortAvailable(listenHost string, port int) error {
+	host := config.LaunchServerListenHost(listenHost)
+	listener, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
 		return fmt.Errorf("端口 %d 不可用: %w", port, err)
 	}
 	return listener.Close()
 }
 
-func (a *App) restartLaunchServer(port int) error {
+func (a *App) restartLaunchServer(port int, listenHost string) error {
 	log := logger.New("LaunchServer")
 	previousServer := a.launchServer
 	if previousServer != nil {
@@ -62,7 +76,7 @@ func (a *App) restartLaunchServer(port int) error {
 		}
 	}
 
-	server := launchcode.NewLaunchServer(a.launchCodeSvc, a, a.browserMgr, port)
+	server := launchcode.NewLaunchServerWithHost(a.launchCodeSvc, a, a.browserMgr, port, listenHost)
 	server.SetAPIAuthConfig(launchcode.APIAuthConfig{
 		Enabled: a.config.LaunchServer.Auth.Enabled,
 		APIKey:  a.config.LaunchServer.Auth.APIKey,
@@ -79,6 +93,10 @@ func (a *App) restartLaunchServer(port int) error {
 		return fmt.Errorf("启动 LaunchServer 失败: %w", err)
 	}
 	a.launchServer = server
-	log.Info("LaunchServer 端口已切换", logger.F("port", server.Port()))
+	log.Info("LaunchServer 已切换监听",
+		logger.F("listen_host", server.ListenHost()),
+		logger.F("port", server.Port()),
+		logger.F("base_url", server.BaseURL()),
+	)
 	return nil
 }

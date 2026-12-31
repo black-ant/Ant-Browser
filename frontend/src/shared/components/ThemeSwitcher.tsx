@@ -7,6 +7,7 @@ interface ThemeSwitcherProps {
 }
 
 const themePreview: Record<ThemeType, { bg: string; sidebar: string; accent: string }> = {
+  system: { bg: '#eef2f6', sidebar: '#ffffff', accent: '#334155' },
   dark: { bg: '#0c0c0e', sidebar: '#18181b', accent: '#fafafa' },
   light: { bg: '#f8fafc', sidebar: '#ffffff', accent: '#1e293b' },
   cream: { bg: '#faf7f2', sidebar: '#fffdf8', accent: '#8b7355' },
@@ -19,7 +20,7 @@ export function ThemeSwitcher({ className }: ThemeSwitcherProps) {
 
   return (
     <div className={clsx('space-y-4', className)}>
-      <div className="grid grid-cols-5 gap-3">
+      <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
         {themeConfigs.map((config) => {
           const isActive = theme === config.id
           const preview = themePreview[config.id]

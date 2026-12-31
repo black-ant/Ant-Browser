@@ -10,11 +10,16 @@ import (
 	"strings"
 )
 
-// localhostMiddleware 只允许 127.0.0.1 访问
+// localhostMiddleware 仅本机监听时只允许 127.0.0.1/::1 访问；
+// 开放局域网监听时放行局域网来源，由 API Key 鉴权负责保护。
 func (s *LaunchServer) localhostMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.isLoopbackListen() {
+			next.ServeHTTP(w, r)
+			return
+		}
 		host, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil || host != "127.0.0.1" {
+		if err != nil || (host != "127.0.0.1" && host != "::1") {
 			writeJSON(w, http.StatusForbidden, map[string]interface{}{
 				"ok":    false,
 				"error": "forbidden: only localhost is allowed",

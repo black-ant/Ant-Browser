@@ -65,10 +65,12 @@ export interface AutomationSystemNodeProbe {
 
 export interface LaunchServerSettings {
   host: string
+  listenHost: string
   port: number
   preferredPort: number
   baseUrl: string
   ready: boolean
+  apiAuthEnabled: boolean
 }
 
 export const defaultAutomationState: AutomationState = {
@@ -270,16 +272,18 @@ export async function automationRuntimeSelfCheck(): Promise<AutomationRuntimeChe
 }
 
 function normalizeLaunchServerSettings(payload: any): LaunchServerSettings {
-  const host = String(payload?.host || '127.0.0.1')
+  const listenHost = String(payload?.listenHost || payload?.host || '127.0.0.1')
   const port = Number(payload?.port) || 0
   const preferredPort = Number(payload?.preferredPort) || port || 19876
   const effectivePort = port > 0 ? port : preferredPort
   return {
-    host,
+    host: listenHost,
+    listenHost,
     port: effectivePort,
     preferredPort,
-    baseUrl: String(payload?.baseUrl || (effectivePort > 0 ? `http://${host}:${effectivePort}` : '')),
+    baseUrl: String(payload?.baseUrl || (effectivePort > 0 ? `http://${listenHost}:${effectivePort}` : '')),
     ready: !!payload?.ready && port > 0,
+    apiAuthEnabled: !!payload?.apiAuth?.enabled,
   }
 }
 
@@ -291,10 +295,10 @@ export async function fetchLaunchServerSettings(): Promise<LaunchServerSettings>
   return normalizeLaunchServerSettings(await bindings.GetLaunchServerInfo())
 }
 
-export async function saveLaunchServerSettings(port: number): Promise<LaunchServerSettings> {
+export async function saveLaunchServerSettings(port: number, listenHost: string): Promise<LaunchServerSettings> {
   const bindings: any = await getBindings()
   if (!bindings?.SaveLaunchServerSettings) {
-    return normalizeLaunchServerSettings({ port, preferredPort: port, ready: false })
+    return normalizeLaunchServerSettings({ port, preferredPort: port, listenHost, ready: false })
   }
-  return normalizeLaunchServerSettings(await bindings.SaveLaunchServerSettings(port))
+  return normalizeLaunchServerSettings(await bindings.SaveLaunchServerSettings(port, listenHost))
 }

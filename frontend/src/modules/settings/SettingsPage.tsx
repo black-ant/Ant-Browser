@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { RotateCcw, Save } from 'lucide-react'
 
-import { Button, Card, ThemeSwitcher, toast } from '../../shared/components'
-import { useTheme } from '../../shared/theme'
+import { Button, Card, FormItem, Select, ThemeSwitcher, toast } from '../../shared/components'
+import { DEFAULT_THEME, useTheme } from '../../shared/theme'
+import { closeBehaviorOptions, loadCloseBehavior, saveCloseBehavior, type CloseBehavior } from '../../shared/closeBehavior'
 import {
   automationProbeSystemNode,
   automationRuntimeSelfCheck,
@@ -40,9 +41,12 @@ export function SettingsPage() {
   const [automationSystemNodePathDraft, setAutomationSystemNodePathDraft] = useState('')
   const [automationRuntimeDirty, setAutomationRuntimeDirty] = useState(false)
   const [launchServerPortDraft, setLaunchServerPortDraft] = useState('19876')
+  const [launchServerHostDraft, setLaunchServerHostDraft] = useState('127.0.0.1')
   const [launchServerBaseUrl, setLaunchServerBaseUrl] = useState('')
   const [launchServerReady, setLaunchServerReady] = useState(false)
+  const [launchServerAuthEnabled, setLaunchServerAuthEnabled] = useState(false)
   const [launchServerSaving, setLaunchServerSaving] = useState(false)
+  const [closeBehavior, setCloseBehaviorState] = useState<CloseBehavior>(() => loadCloseBehavior())
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [hasChanges, setHasChanges] = useState(false)
@@ -74,8 +78,10 @@ export function SettingsPage() {
       setSettings(data)
       setAutomationState(automation)
       setLaunchServerPortDraft(String(launchServer.preferredPort || launchServer.port || 19876))
+      setLaunchServerHostDraft(launchServer.listenHost || launchServer.host || '127.0.0.1')
       setLaunchServerBaseUrl(launchServer.baseUrl)
       setLaunchServerReady(launchServer.ready)
+      setLaunchServerAuthEnabled(launchServer.apiAuthEnabled)
       setHasChanges(false)
     } catch (error: any) {
       toast.error(error?.message || '系统设置加载失败')
@@ -114,7 +120,9 @@ export function SettingsPage() {
         fetchLaunchServerSettings(),
       ])
       setSettings(nextSettings)
-      setTheme('light')
+      setTheme(DEFAULT_THEME)
+      saveCloseBehavior('ask')
+      setCloseBehaviorState('ask')
       setAutomationState(automation)
       setAutomationProgress(null)
       setAutomationCheck(null)
@@ -123,8 +131,10 @@ export function SettingsPage() {
       setAutomationSystemNodePathDraft(automation.settings.systemNodePath || '')
       setAutomationRuntimeDirty(false)
       setLaunchServerPortDraft(String(launchServer.preferredPort || launchServer.port || 19876))
+      setLaunchServerHostDraft(launchServer.listenHost || launchServer.host || '127.0.0.1')
       setLaunchServerBaseUrl(launchServer.baseUrl)
       setLaunchServerReady(launchServer.ready)
+      setLaunchServerAuthEnabled(launchServer.apiAuthEnabled)
       setHasChanges(false)
       toast.success('设置已重置')
     } catch (error: any) {
@@ -248,6 +258,12 @@ export function SettingsPage() {
     }
   }
 
+  const handleCloseBehaviorChange = (value: CloseBehavior) => {
+    setCloseBehaviorState(value)
+    saveCloseBehavior(value)
+    toast.success('关闭窗口行为已保存')
+  }
+
   const handleLaunchServerPortSave = async () => {
     const port = Number(launchServerPortDraft)
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -257,13 +273,15 @@ export function SettingsPage() {
 
     setLaunchServerSaving(true)
     try {
-      const next = await saveLaunchServerSettings(port)
+      const next = await saveLaunchServerSettings(port, launchServerHostDraft)
       setLaunchServerPortDraft(String(next.preferredPort || next.port || port))
+      setLaunchServerHostDraft(next.listenHost || launchServerHostDraft)
       setLaunchServerBaseUrl(next.baseUrl)
       setLaunchServerReady(next.ready)
-      toast.success(`本地 API 端口已保存：${next.port}`)
+      setLaunchServerAuthEnabled(next.apiAuthEnabled)
+      toast.success(`本地 API 监听已保存：${next.baseUrl || next.port}`)
     } catch (error: any) {
-      toast.error(error?.message || '本地 API 端口保存失败')
+      toast.error(error?.message || '本地 API 监听设置保存失败')
     } finally {
       setLaunchServerSaving(false)
     }
@@ -298,6 +316,18 @@ export function SettingsPage() {
       <Card title="主题">
         <ThemeSwitcher />
       </Card>
+      <Card title="关闭窗口行为">
+        <FormItem
+          label="点击关闭按钮时"
+          hint="Windows 下点击窗口关闭按钮时的默认动作；选择“每次询问”会恢复弹出确认框。导入备份过程中仍会弹出确认。"
+        >
+          <Select
+            value={closeBehavior}
+            onChange={event => handleCloseBehaviorChange(event.target.value as CloseBehavior)}
+            options={closeBehaviorOptions}
+          />
+        </FormItem>
+      </Card>
       <SettingsBasicFeatureCards settings={settings} onChange={handleChange} />
       <AutomationSettingsCard
         automationState={automationState}
@@ -309,8 +339,10 @@ export function SettingsPage() {
         automationSystemNodePathDraft={automationSystemNodePathDraft}
         automationRuntimeDirty={automationRuntimeDirty}
         launchServerPortDraft={launchServerPortDraft}
+        launchServerHostDraft={launchServerHostDraft}
         launchServerBaseUrl={launchServerBaseUrl}
         launchServerReady={launchServerReady}
+        launchServerAuthEnabled={launchServerAuthEnabled}
         launchServerSaving={launchServerSaving}
         onEnabledChange={handleAutomationEnabledChange}
         onHeadlessChange={handleAutomationHeadlessChange}
@@ -325,6 +357,7 @@ export function SettingsPage() {
           setAutomationRuntimeDirty(true)
         }}
         onLaunchServerPortDraftChange={setLaunchServerPortDraft}
+        onLaunchServerHostDraftChange={setLaunchServerHostDraft}
         onSaveLaunchServerPort={() => { void handleLaunchServerPortSave() }}
         onTypeScriptBuildChange={handleAutomationTypeScriptBuildChange}
         onProbeSystemNode={() => { void handleAutomationProbeSystemNode() }}

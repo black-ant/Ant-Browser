@@ -1,6 +1,8 @@
 package config
 
 import (
+	"fmt"
+	"net"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -9,6 +11,7 @@ import (
 const (
 	DefaultLaunchServerPort         = 19876
 	DefaultLaunchServerAPIKeyHeader = "X-Ant-Api-Key"
+	DefaultLaunchServerListenHost   = "127.0.0.1"
 	DefaultAutomationInstallPolicy  = "on_demand"
 	DefaultAutomationNodeSource     = "auto"
 	DefaultAutomationNodeVersion    = "22.15.1"
@@ -25,6 +28,31 @@ const (
 type LaunchServerConfig struct {
 	Port int                    `yaml:"port"`
 	Auth LaunchServerAuthConfig `yaml:"auth"`
+	// ListenHost 监听地址；默认 127.0.0.1 仅本机访问，可配 0.0.0.0 开放局域网。
+	ListenHost string `yaml:"listen_host,omitempty" json:"listenHost,omitempty"`
+}
+
+// NormalizeLaunchServerListenHost 校验并规范化 LaunchServer 监听地址。
+func NormalizeLaunchServerListenHost(value string) (string, error) {
+	host := strings.TrimSpace(value)
+	if host == "" || strings.EqualFold(host, "localhost") {
+		return DefaultLaunchServerListenHost, nil
+	}
+	host = strings.Trim(host, "[]")
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return "", fmt.Errorf("监听地址必须是 IP 地址（如 127.0.0.1 或 0.0.0.0）")
+	}
+	return ip.String(), nil
+}
+
+// LaunchServerListenHost 返回规范化后的监听地址，非法值回退默认 127.0.0.1。
+func LaunchServerListenHost(value string) string {
+	host, err := NormalizeLaunchServerListenHost(value)
+	if err != nil {
+		return DefaultLaunchServerListenHost
+	}
+	return host
 }
 
 type LaunchServerAuthConfig struct {
@@ -381,10 +409,10 @@ type BrowserProxyVirtualGroup struct {
 	MemberProxyIds   []string `yaml:"member_proxy_ids,omitempty" json:"memberProxyIds,omitempty"`
 	MemberGroupNames []string `yaml:"member_group_names,omitempty" json:"memberGroupNames,omitempty"`
 	// PrewarmTunnelOnLaunch 分组级预热代理隧道开关，默认关闭以免消耗流量。
-	PrewarmTunnelOnLaunch bool `yaml:"prewarm_tunnel_on_launch,omitempty" json:"prewarmTunnelOnLaunch,omitempty"`
-	SortOrder        int      `yaml:"sort_order,omitempty" json:"sortOrder,omitempty"`
-	CreatedAt        string   `yaml:"created_at,omitempty" json:"createdAt,omitempty"`
-	UpdatedAt        string   `yaml:"updated_at,omitempty" json:"updatedAt,omitempty"`
+	PrewarmTunnelOnLaunch bool   `yaml:"prewarm_tunnel_on_launch,omitempty" json:"prewarmTunnelOnLaunch,omitempty"`
+	SortOrder             int    `yaml:"sort_order,omitempty" json:"sortOrder,omitempty"`
+	CreatedAt             string `yaml:"created_at,omitempty" json:"createdAt,omitempty"`
+	UpdatedAt             string `yaml:"updated_at,omitempty" json:"updatedAt,omitempty"`
 }
 
 type BrowserEnvironment struct {

@@ -26,14 +26,17 @@ interface AutomationSettingsCardProps {
   automationSystemNodePathDraft: string
   automationRuntimeDirty: boolean
   launchServerPortDraft: string
+  launchServerHostDraft: string
   launchServerBaseUrl: string
   launchServerReady: boolean
+  launchServerAuthEnabled: boolean
   launchServerSaving: boolean
   onEnabledChange: (enabled: boolean) => void
   onHeadlessChange: (headlessDefault: boolean) => void
   onNodeSourceDraftChange: (value: AutomationNodeSource) => void
   onSystemNodePathDraftChange: (value: string) => void
   onLaunchServerPortDraftChange: (value: string) => void
+  onLaunchServerHostDraftChange: (value: string) => void
   onSaveLaunchServerPort: () => void
   onTypeScriptBuildChange: (allowTypeScriptBuild: boolean) => void
   onProbeSystemNode: () => void
@@ -197,14 +200,17 @@ export function AutomationSettingsCard({
   automationSystemNodePathDraft,
   automationRuntimeDirty,
   launchServerPortDraft,
+  launchServerHostDraft,
   launchServerBaseUrl,
   launchServerReady,
+  launchServerAuthEnabled,
   launchServerSaving,
   onEnabledChange,
   onHeadlessChange,
   onNodeSourceDraftChange,
   onSystemNodePathDraftChange,
   onLaunchServerPortDraftChange,
+  onLaunchServerHostDraftChange,
   onSaveLaunchServerPort,
   onTypeScriptBuildChange,
   onProbeSystemNode,
@@ -299,7 +305,28 @@ export function AutomationSettingsCard({
 
         <div className="h-px bg-[var(--color-border-muted)]" />
 
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,220px)_minmax(0,1fr)] gap-4 items-end">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,220px)_minmax(0,220px)_minmax(0,1fr)] gap-4 items-end">
+          <FormItem
+            label={(
+              <div className="flex items-center gap-2">
+                <span>本地 API 监听地址</span>
+                <HelpTip
+                  label="本地 API 监听地址说明"
+                  text="默认仅本机（127.0.0.1）；切换为局域网（0.0.0.0）后，同一局域网内的其他设备可通过本机 IP 访问 Launch API / CDP。开放局域网时建议启用 API Key 鉴权。"
+                />
+              </div>
+            )}
+          >
+            <Select
+              value={launchServerHostDraft}
+              onChange={event => onLaunchServerHostDraftChange(event.target.value)}
+              disabled={launchServerSaving}
+              options={[
+                { value: '127.0.0.1', label: '仅本机（127.0.0.1）' },
+                { value: '0.0.0.0', label: '局域网（0.0.0.0）' },
+              ]}
+            />
+          </FormItem>
           <FormItem
             label={(
               <div className="flex items-center gap-2">
@@ -337,6 +364,12 @@ export function AutomationSettingsCard({
             </span>
           </div>
         </div>
+
+        {launchServerHostDraft === '0.0.0.0' && !launchServerAuthEnabled && (
+          <div className="rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs leading-5 text-amber-700 dark:text-amber-300">
+            已选择监听局域网（0.0.0.0），但当前未启用 API Key 鉴权：同一局域网内的任意设备都可以调用 Launch API 与 CDP。建议先在 API 鉴权设置中启用 API Key。
+          </div>
+        )}
 
         <div className="h-px bg-[var(--color-border-muted)]" />
 

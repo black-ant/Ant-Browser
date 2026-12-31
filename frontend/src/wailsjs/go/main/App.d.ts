@@ -456,7 +456,7 @@ export function SaveBrowserSettings(arg1:browser.Settings):Promise<void>;
 
 export function SaveGroupPrewarmConfig(arg1:string,arg2:boolean):Promise<void>;
 
-export function SaveLaunchServerSettings(arg1:number):Promise<Record<string, any>>;
+export function SaveLaunchServerSettings(arg1:number,arg2:string):Promise<Record<string, any>>;
 
 export function SaveProxyCheckSettings(arg1:config.ProxyCheckConfig):Promise<void>;
 

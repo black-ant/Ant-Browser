@@ -27,7 +27,7 @@ func TestRestartLaunchServerRestoresPreviousServerWhenNewPortFails(t *testing.T)
 	defer occupied.Close()
 	occupiedPort := occupied.Addr().(*net.TCPAddr).Port
 
-	if err := app.restartLaunchServer(occupiedPort); err == nil {
+	if err := app.restartLaunchServer(occupiedPort, "127.0.0.1"); err == nil {
 		t.Fatal("restartLaunchServer should fail when the requested port is occupied")
 	}
 	if app.launchServer != previousServer {

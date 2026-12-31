@@ -149,6 +149,7 @@ func (s *LaunchServer) profileRuntimePayload(profile *browser.Profile) map[strin
 		"active":         active,
 		"cdpPort":        cdpPort,
 		"cdpUrl":         cdpURL,
+		"baseUrl":        s.BaseURL(),
 		"directDebugUrl": directDebugURL,
 		"profile":        normalized,
 	}

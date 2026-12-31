@@ -67,7 +67,8 @@ func (s *LaunchServer) APIAuthEnabled() bool {
 
 func (s *LaunchServer) apiAuthMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, "/api/") {
+		isAPIRequest := strings.HasPrefix(r.URL.Path, "/api/")
+		if !isAPIRequest && s.isLoopbackListen() {
 			next.ServeHTTP(w, r)
 			return
 		}

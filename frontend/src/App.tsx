@@ -9,6 +9,7 @@ import { lazyNamed } from "./routes/lazyNamed";
 import { useNotificationStore } from "./store/notificationStore";
 import { useBackupStore } from "./store/backupStore";
 import { installWailsOperationLogger } from "./utils/wailsOperationLogger";
+import { loadCloseBehavior, saveCloseBehavior } from "./shared/closeBehavior";
 import {
   ForceQuit as ForceQuitApp,
   QuitAppOnly as QuitAppOnlyApp,
@@ -158,12 +159,58 @@ function CloseConfirmModal() {
   const [quittingAction, setQuittingAction] = useState<
     "app-only" | "app-and-browser" | null
   >(null);
+  const [rememberChoice, setRememberChoice] = useState(false);
   const closeActionTimerRef = useRef<number | null>(null);
   const importInProgress = useBackupStore((s) => s.importInProgress);
   const importProgress = useBackupStore((s) => s.importProgress);
   const importMessage = useBackupStore((s) => s.importMessage);
   const supportsTray = platform === "windows";
   const quitting = quittingAction !== null;
+  const importInProgressRef = useRef(importInProgress);
+  importInProgressRef.current = importInProgress;
+
+  const executeQuitAppOnly = async () => {
+    await QuitAppOnlyApp();
+  };
+
+  const executeQuitAppAndBrowsers = async () => {
+    try {
+      await Promise.race([
+        ForceQuitApp(),
+        new Promise((resolve) => setTimeout(resolve, 1200)),
+      ]);
+    } catch (error) {
+      console.error("ForceQuit failed, falling back to runtime.Quit()", error);
+    }
+    Quit();
+  };
+
+  // 关闭窗口事件优先按用户记住的默认行为执行；未记住（ask）或正在导入备份时才弹确认框。
+  const closeBehaviorHandlerRef = useRef<() => boolean>(() => false);
+  closeBehaviorHandlerRef.current = () => {
+    if (importInProgressRef.current) return false;
+    const behavior = loadCloseBehavior();
+    if (behavior === "ask") return false;
+    if (behavior === "minimize") {
+      if (platform === "windows") {
+        WindowHide();
+      } else {
+        WindowMinimise();
+      }
+      return true;
+    }
+    if (behavior === "quit-app-only") {
+      void executeQuitAppOnly().catch((error) => {
+        console.error("QuitAppOnly failed", error);
+      });
+      return true;
+    }
+    if (behavior === "quit-all") {
+      void executeQuitAppAndBrowsers();
+      return true;
+    }
+    return false;
+  };
 
   useEffect(() => () => {
     if (closeActionTimerRef.current !== null) {
@@ -176,7 +223,9 @@ function CloseConfirmModal() {
     if (!runtime?.EventsOn) return;
 
     const off = runtime.EventsOn("app:request-close", () => {
+      if (closeBehaviorHandlerRef.current()) return;
       setQuittingAction(null);
+      setRememberChoice(false);
       setOpen(true);
     });
     return () => {
@@ -203,6 +252,7 @@ function CloseConfirmModal() {
   const closeModal = () => {
     if (quitting) return;
     setOpen(false);
+    setRememberChoice(false);
   };
 
   const closeAfterAnimation = (action: () => void | Promise<void>) => {
@@ -217,6 +267,7 @@ function CloseConfirmModal() {
 
   const handleMinimize = () => {
     if (quitting) return;
+    if (rememberChoice) saveCloseBehavior("minimize");
     closeAfterAnimation(() => {
       if (supportsTray) {
         WindowHide();
@@ -227,6 +278,8 @@ function CloseConfirmModal() {
   };
 
   const handleQuitAppOnly = () => {
+    if (quitting) return;
+    if (rememberChoice) saveCloseBehavior("quit-app-only");
     setQuittingAction("app-only");
     closeAfterAnimation(async () => {
       try {
@@ -239,6 +292,8 @@ function CloseConfirmModal() {
   };
 
   const handleQuitAppAndBrowsers = () => {
+    if (quitting) return;
+    if (rememberChoice) saveCloseBehavior("quit-all");
     setQuittingAction("app-and-browser");
     closeAfterAnimation(async () => {
       try {
@@ -341,6 +396,18 @@ function CloseConfirmModal() {
             </>
           )}
         </div>
+
+        {!importInProgress && (
+          <label className="mt-4 flex cursor-pointer select-none items-center gap-2 text-xs text-[var(--color-text-secondary)]">
+            <input
+              type="checkbox"
+              checked={rememberChoice}
+              onChange={(event) => setRememberChoice(event.target.checked)}
+              className="h-4 w-4 rounded border-[var(--color-border-default)] accent-[var(--color-accent)]"
+            />
+            记住我的选择，下次不再询问（可在 设置 → 关闭窗口行为 中修改）
+          </label>
+        )}
       </div>
     </Modal>
   );

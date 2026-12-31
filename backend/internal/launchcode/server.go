@@ -13,6 +13,7 @@ import (
 
 	"ant-chrome/backend/internal/automation"
 	"ant-chrome/backend/internal/browser"
+	"ant-chrome/backend/internal/config"
 	"ant-chrome/backend/internal/logger"
 )
 
@@ -110,6 +111,7 @@ type LaunchServer struct {
 	starter     BrowserStarter
 	browserMgr  *browser.Manager
 	port        int
+	listenHost  string
 	server      *http.Server
 	listener    net.Listener
 	mu          sync.Mutex
@@ -126,13 +128,19 @@ type LaunchServer struct {
 	apiAuth     APIAuthConfig
 }
 
-// NewLaunchServer 创建 LaunchServer
+// NewLaunchServer 创建 LaunchServer（默认仅监听本机 127.0.0.1）。
 func NewLaunchServer(service *LaunchCodeService, starter BrowserStarter, mgr *browser.Manager, port int) *LaunchServer {
+	return NewLaunchServerWithHost(service, starter, mgr, port, "")
+}
+
+// NewLaunchServerWithHost 创建 LaunchServer 并指定监听地址（127.0.0.1 / 0.0.0.0 / 指定 IP）。
+func NewLaunchServerWithHost(service *LaunchCodeService, starter BrowserStarter, mgr *browser.Manager, port int, listenHost string) *LaunchServer {
 	srv := &LaunchServer{
 		service:     service,
 		starter:     starter,
 		browserMgr:  mgr,
 		port:        port,
+		listenHost:  config.LaunchServerListenHost(listenHost),
 		activeTasks: make(map[string]*launchTaskState),
 	}
 	srv.SetAPIAuthConfig(APIAuthConfig{})
@@ -147,7 +155,7 @@ func (s *LaunchServer) Start() error {
 	handler := s.buildHandler(true)
 
 	preferredPort := s.port
-	ln, port, err := bindLaunchListener(preferredPort)
+	ln, port, err := bindLaunchListener(s.ListenHost(), preferredPort)
 	if err != nil {
 		return err
 	}
@@ -184,9 +192,10 @@ func (s *LaunchServer) Start() error {
 	return nil
 }
 
-func bindLaunchListener(preferredPort int) (net.Listener, int, error) {
+func bindLaunchListener(listenHost string, preferredPort int) (net.Listener, int, error) {
+	host := config.LaunchServerListenHost(listenHost)
 	if preferredPort <= 0 {
-		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		ln, err := net.Listen("tcp", net.JoinHostPort(host, "0"))
 		if err != nil {
 			return nil, 0, fmt.Errorf("自动分配端口失败: %w", err)
 		}
@@ -198,7 +207,7 @@ func bindLaunchListener(preferredPort int) (net.Listener, int, error) {
 		return ln, port, nil
 	}
 
-	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(preferredPort))
+	addr := net.JoinHostPort(host, strconv.Itoa(preferredPort))
 	ln, err := net.Listen("tcp", addr)
 	if err == nil {
 		return ln, preferredPort, nil
@@ -260,13 +269,90 @@ func (s *LaunchServer) Port() int {
 	return s.port
 }
 
-// CDPURL 返回对外暴露的固定 CDP 入口地址。
-func (s *LaunchServer) CDPURL() string {
-	port := s.Port()
+// ListenHost 返回配置的监听地址（默认 127.0.0.1）。
+func (s *LaunchServer) ListenHost() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return config.LaunchServerListenHost(s.listenHost)
+}
+
+// isLoopbackListen 是否只监听本机回环地址。
+func (s *LaunchServer) isLoopbackListen() bool {
+	ip := net.ParseIP(s.ListenHost())
+	return ip != nil && ip.IsLoopback()
+}
+
+// advertiseHost 返回客户端实际可访问的主机地址：
+// 仅本机 → 127.0.0.1；指定局域网 IP → 该 IP；0.0.0.0/:: → 自动选一个出口 IPv4。
+func (s *LaunchServer) advertiseHost() string {
+	return launchAdvertiseHost(s.ListenHost())
+}
+
+func launchAdvertiseHost(listenHost string) string {
+	host := config.LaunchServerListenHost(listenHost)
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return config.DefaultLaunchServerListenHost
+	}
+	if ip.IsLoopback() {
+		return config.DefaultLaunchServerListenHost
+	}
+	if ip.IsUnspecified() {
+		if lanIP := detectOutboundIPv4(); lanIP != "" {
+			return lanIP
+		}
+		return config.DefaultLaunchServerListenHost
+	}
+	return host
+}
+
+func detectOutboundIPv4() string {
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return ""
+	}
+	for _, iface := range interfaces {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, addr := range addrs {
+			var ip net.IP
+			switch value := addr.(type) {
+			case *net.IPNet:
+				ip = value.IP
+			case *net.IPAddr:
+				ip = value.IP
+			}
+			if ip == nil || ip.IsLoopback() || ip.IsUnspecified() {
+				continue
+			}
+			if v4 := ip.To4(); v4 != nil && !v4.IsLinkLocalUnicast() {
+				return v4.String()
+			}
+		}
+	}
+	return ""
+}
+
+func (s *LaunchServer) urlForPort(port int) string {
 	if port <= 0 {
 		return ""
 	}
-	return fmt.Sprintf("http://127.0.0.1:%d", port)
+	return "http://" + net.JoinHostPort(s.advertiseHost(), strconv.Itoa(port))
+}
+
+// BaseURL 返回对外暴露的 API 基础地址（含监听地址与实际端口）。
+func (s *LaunchServer) BaseURL() string {
+	return s.urlForPort(s.Port())
+}
+
+// CDPURL 返回对外暴露的固定 CDP 入口地址。
+func (s *LaunchServer) CDPURL() string {
+	return s.urlForPort(s.Port())
 }
 
 // ActiveDebugPort 返回当前活动实例的内部调试端口。

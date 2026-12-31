@@ -28,6 +28,7 @@ func (s *LaunchServer) launchSuccessPayload(profile *browser.Profile, launchCode
 		"runtimeWarning": profile.RuntimeWarning,
 		"cdpPort":        cdpPort,
 		"cdpUrl":         cdpURL,
+		"baseUrl":        s.BaseURL(),
 	}
 }
 
@@ -212,6 +213,7 @@ func (s *LaunchServer) launchBatchSuccessPayload(profiles []*browser.Profile) ma
 		"items":     items,
 		"cdpPort":   cdpPort,
 		"cdpUrl":    cdpURL,
+		"baseUrl":   s.BaseURL(),
 	}
 	if activeProfile != nil {
 		payload["activeProfileId"] = activeProfile.ProfileId

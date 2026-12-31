@@ -2,6 +2,7 @@ package backend
 
 import (
 	"ant-chrome/backend/internal/browser"
+	"ant-chrome/backend/internal/config"
 	"ant-chrome/backend/internal/launchcode"
 	"fmt"
 	"time"
@@ -139,7 +140,8 @@ func (a *App) GetLaunchServerInfo() map[string]interface{} {
 	}
 
 	info := map[string]interface{}{
-		"host":          "127.0.0.1",
+		"host":          config.DefaultLaunchServerListenHost,
+		"listenHost":    config.DefaultLaunchServerListenHost,
 		"preferredPort": preferredPort,
 		"port":          actualPort,
 		"ready":         actualPort > 0,
@@ -150,15 +152,24 @@ func (a *App) GetLaunchServerInfo() map[string]interface{} {
 			"header":     authHeader,
 		},
 	}
+	if a.config != nil {
+		cfgHost := config.LaunchServerListenHost(a.config.LaunchServer.ListenHost)
+		info["host"] = cfgHost
+		info["listenHost"] = cfgHost
+	}
 	if actualPort > 0 {
-		info["baseUrl"] = fmt.Sprintf("http://127.0.0.1:%d", actualPort)
-		info["cdpUrl"] = fmt.Sprintf("http://127.0.0.1:%d", actualPort)
+		baseURL := fmt.Sprintf("http://127.0.0.1:%d", actualPort)
 		if a.launchServer != nil {
+			baseURL = a.launchServer.BaseURL()
+			info["host"] = a.launchServer.ListenHost()
+			info["listenHost"] = a.launchServer.ListenHost()
 			info["activeDebugPort"] = a.launchServer.ActiveDebugPort()
 			activeProfileID, activeProfileName, _ := a.launchServer.ActiveProfile()
 			info["activeProfileId"] = activeProfileID
 			info["activeProfileName"] = activeProfileName
 		}
+		info["baseUrl"] = baseURL
+		info["cdpUrl"] = baseURL
 	} else {
 		info["baseUrl"] = ""
 		info["cdpUrl"] = ""

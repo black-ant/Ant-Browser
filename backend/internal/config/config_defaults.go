@@ -268,6 +268,7 @@ func normalizeConfig(config *Config) {
 	if config.LaunchServer.Port <= 0 {
 		config.LaunchServer.Port = defaultConfig.LaunchServer.Port
 	}
+	config.LaunchServer.ListenHost = LaunchServerListenHost(config.LaunchServer.ListenHost)
 	config.LaunchServer.Auth.APIKey = strings.TrimSpace(config.LaunchServer.Auth.APIKey)
 	if strings.TrimSpace(config.LaunchServer.Auth.Header) == "" {
 		config.LaunchServer.Auth.Header = defaultConfig.LaunchServer.Auth.Header
@@ -463,7 +464,8 @@ func DefaultConfig() *Config {
 			},
 		},
 		LaunchServer: LaunchServerConfig{
-			Port: DefaultLaunchServerPort,
+			Port:       DefaultLaunchServerPort,
+			ListenHost: DefaultLaunchServerListenHost,
 			Auth: LaunchServerAuthConfig{
 				Enabled: false,
 				APIKey:  "",
