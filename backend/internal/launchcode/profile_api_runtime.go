@@ -26,7 +26,7 @@ func (s *LaunchServer) handleProfileStatus(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	writeJSON(w, http.StatusOK, s.profileRuntimePayload(profile))
+	writeJSON(w, http.StatusOK, s.profileRuntimePayload(profile, s.advertisedHostForRequest(r)))
 }
 
 func (s *LaunchServer) handleStopProfile(w http.ResponseWriter, r *http.Request, profileID string) {
@@ -47,7 +47,7 @@ func (s *LaunchServer) handleStopProfile(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
-	payload := s.profileRuntimePayload(profile)
+	payload := s.profileRuntimePayload(profile, s.advertisedHostForRequest(r))
 	payload["stopped"] = true
 	writeJSON(w, http.StatusOK, payload)
 }
@@ -105,7 +105,7 @@ func (s *LaunchServer) normalizeRuntimeProfile(profile *browser.Profile) *browse
 	return &snapshot
 }
 
-func (s *LaunchServer) profileRuntimePayload(profile *browser.Profile) map[string]interface{} {
+func (s *LaunchServer) profileRuntimePayload(profile *browser.Profile, requestHost string) map[string]interface{} {
 	normalized := s.normalizeRuntimeProfile(profile)
 	if normalized == nil {
 		return map[string]interface{}{
@@ -126,7 +126,7 @@ func (s *LaunchServer) profileRuntimePayload(profile *browser.Profile) map[strin
 	cdpURL := ""
 	if active {
 		cdpPort = s.Port()
-		cdpURL = s.CDPURL()
+		cdpURL = s.urlForHost(cdpPort, requestHost)
 		if cdpURL == "" && directDebugURL != "" {
 			cdpPort = normalized.DebugPort
 			cdpURL = directDebugURL
@@ -149,7 +149,7 @@ func (s *LaunchServer) profileRuntimePayload(profile *browser.Profile) map[strin
 		"active":         active,
 		"cdpPort":        cdpPort,
 		"cdpUrl":         cdpURL,
-		"baseUrl":        s.BaseURL(),
+		"baseUrl":        s.urlForHost(s.Port(), requestHost),
 		"directDebugUrl": directDebugURL,
 		"profile":        normalized,
 	}

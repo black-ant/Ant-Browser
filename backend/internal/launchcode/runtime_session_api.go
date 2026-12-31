@@ -123,7 +123,7 @@ func (s *LaunchServer) handleRuntimeSession(w http.ResponseWriter, r *http.Reque
 	if ready {
 		responseStatus = http.StatusOK
 	}
-	payload := s.runtimeSessionPayload(profile, waitTimeout, ready)
+	payload := s.runtimeSessionPayload(profile, waitTimeout, ready, s.advertisedHostForRequest(r))
 	writeJSON(w, responseStatus, payload)
 	s.appendLaunchLog(r.Method, r.URL.Path, clientIP, launchCode, selector, req.LaunchRequestParams, ready, responseStatus, "", profile.ProfileId, profile.ProfileName, startAt)
 }
@@ -176,8 +176,8 @@ func (s *LaunchServer) prepareRuntimeSession(profile *browser.Profile, timeout t
 	}
 }
 
-func (s *LaunchServer) runtimeSessionPayload(profile *browser.Profile, timeout time.Duration, ready bool) map[string]interface{} {
-	payload := s.profileRuntimePayload(profile)
+func (s *LaunchServer) runtimeSessionPayload(profile *browser.Profile, timeout time.Duration, ready bool, requestHost string) map[string]interface{} {
+	payload := s.profileRuntimePayload(profile, requestHost)
 	payload["ready"] = ready
 	payload["timeoutMs"] = timeout.Milliseconds()
 	payload["waitTimedOut"] = !ready

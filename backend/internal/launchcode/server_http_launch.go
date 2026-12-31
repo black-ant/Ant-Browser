@@ -47,7 +47,7 @@ func (s *LaunchServer) handleLaunch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.SetActiveProfile(profile)
-	writeJSON(w, http.StatusOK, s.launchSuccessPayload(profile, launchCode))
+	writeJSON(w, http.StatusOK, s.launchSuccessPayload(profile, launchCode, s.advertisedHostForRequest(r)))
 	s.appendLaunchLog(r.Method, r.URL.Path, clientIP, launchCode, selector, LaunchRequestParams{}, true, http.StatusOK, "", profile.ProfileId, profile.ProfileName, startAt)
 }
 
@@ -106,7 +106,7 @@ func (s *LaunchServer) handleLaunchWithBody(w http.ResponseWriter, r *http.Reque
 		if activeProfile != nil {
 			s.SetActiveProfile(activeProfile)
 		}
-		writeJSON(w, http.StatusOK, s.launchBatchSuccessPayload(profiles))
+		writeJSON(w, http.StatusOK, s.launchBatchSuccessPayload(profiles, s.advertisedHostForRequest(r)))
 		s.appendLaunchLog(r.Method, r.URL.Path, clientIP, selector.Code, selector, req.LaunchRequestParams, true, http.StatusOK, "", profileIDs, profileNames, startAt)
 		return
 	}
@@ -122,7 +122,7 @@ func (s *LaunchServer) handleLaunchWithBody(w http.ResponseWriter, r *http.Reque
 	}
 
 	s.SetActiveProfile(profile)
-	writeJSON(w, http.StatusOK, s.launchSuccessPayload(profile, launchCode))
+	writeJSON(w, http.StatusOK, s.launchSuccessPayload(profile, launchCode, s.advertisedHostForRequest(r)))
 	s.appendLaunchLog(r.Method, r.URL.Path, clientIP, launchCode, selector, req.LaunchRequestParams, true, http.StatusOK, "", profile.ProfileId, profile.ProfileName, startAt)
 }
 

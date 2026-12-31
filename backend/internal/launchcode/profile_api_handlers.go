@@ -58,7 +58,7 @@ func (s *LaunchServer) handleCreateProfile(w http.ResponseWriter, r *http.Reques
 		s.SetActiveProfile(profile)
 	}
 
-	writeJSON(w, http.StatusCreated, s.profileWriteSuccessPayload(profile, launchCode, true, false, launched))
+	writeJSON(w, http.StatusCreated, s.profileWriteSuccessPayload(profile, launchCode, true, false, launched, s.advertisedHostForRequest(r)))
 	log.Info("Profile API 创建实例",
 		logger.F("profile_id", profile.ProfileId),
 		logger.F("profile_name", profile.ProfileName),
@@ -163,7 +163,7 @@ func (s *LaunchServer) handleUpdateProfile(w http.ResponseWriter, r *http.Reques
 		s.SetActiveProfile(profile)
 	}
 
-	writeJSON(w, http.StatusOK, s.profileWriteSuccessPayload(profile, launchCode, false, true, launched))
+	writeJSON(w, http.StatusOK, s.profileWriteSuccessPayload(profile, launchCode, false, true, launched, s.advertisedHostForRequest(r)))
 	log.Info("Profile API 更新实例",
 		logger.F("profile_id", profile.ProfileId),
 		logger.F("profile_name", profile.ProfileName),

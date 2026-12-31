@@ -307,6 +307,20 @@ func launchAdvertiseHost(listenHost string) string {
 }
 
 func detectOutboundIPv4() string {
+	// 优先按默认路由探测本机出口 IPv4，避免多网卡时先命中的是虚拟网卡（WSL/VMware/VPN）。
+	for _, target := range []string{"223.5.5.5:80", "8.8.8.8:80"} {
+		conn, err := net.DialTimeout("udp4", target, 300*time.Millisecond)
+		if err != nil {
+			continue
+		}
+		addr, ok := conn.LocalAddr().(*net.UDPAddr)
+		_ = conn.Close()
+		if ok && addr != nil && addr.IP != nil {
+			if v4 := addr.IP.To4(); v4 != nil && !v4.IsLoopback() && !v4.IsUnspecified() && !v4.IsLinkLocalUnicast() {
+				return v4.String()
+			}
+		}
+	}
 	interfaces, err := net.Interfaces()
 	if err != nil {
 		return ""
@@ -338,11 +352,38 @@ func detectOutboundIPv4() string {
 	return ""
 }
 
-func (s *LaunchServer) urlForPort(port int) string {
+// advertisedHostForRequest 计算本次响应里应返回的可访问主机地址。
+// 监听 0.0.0.0/:: 时优先使用客户端访问本服务所用的 Host，避免多网卡时返回错误网卡地址。
+func (s *LaunchServer) advertisedHostForRequest(r *http.Request) string {
+	host := s.ListenHost()
+	ip := net.ParseIP(host)
+	if ip != nil && ip.IsUnspecified() && r != nil {
+		requestHost := strings.TrimSpace(r.Host)
+		if parsedHost, _, err := net.SplitHostPort(requestHost); err == nil {
+			requestHost = parsedHost
+		}
+		requestHost = strings.Trim(requestHost, "[]")
+		if requestHost != "" {
+			if requestIP := net.ParseIP(requestHost); requestIP == nil || (!requestIP.IsUnspecified() && !requestIP.IsLoopback()) {
+				return requestHost
+			}
+		}
+	}
+	return s.advertiseHost()
+}
+
+func (s *LaunchServer) urlForHost(port int, host string) string {
 	if port <= 0 {
 		return ""
 	}
-	return "http://" + net.JoinHostPort(s.advertiseHost(), strconv.Itoa(port))
+	if host == "" {
+		host = s.advertiseHost()
+	}
+	return "http://" + net.JoinHostPort(host, strconv.Itoa(port))
+}
+
+func (s *LaunchServer) urlForPort(port int) string {
+	return s.urlForHost(port, s.advertiseHost())
 }
 
 // BaseURL 返回对外暴露的 API 基础地址（含监听地址与实际端口）。

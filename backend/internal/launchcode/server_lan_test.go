@@ -104,4 +104,11 @@ func TestLaunchServerLanBaseURLUsesReachableHost(t *testing.T) {
 	if server.CDPURL() != baseURL {
 		t.Fatalf("CDPURL = %q, want %q", server.CDPURL(), baseURL)
 	}
+
+	// 监听 0.0.0.0 时，按请求 Host 返回客户端实际访问的地址（多网卡场景更可靠）。
+	request := httptest.NewRequest(http.MethodGet, "http://192.168.50.10:19876/api/health", nil)
+	request.Host = "192.168.50.10:19876"
+	if got := server.advertisedHostForRequest(request); got != "192.168.50.10" {
+		t.Fatalf("advertisedHostForRequest = %q, want 192.168.50.10", got)
+	}
 }

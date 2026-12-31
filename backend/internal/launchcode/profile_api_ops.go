@@ -179,7 +179,7 @@ func (s *LaunchServer) resolveProfileLaunchCode(profileID, currentCode string) s
 	return code
 }
 
-func (s *LaunchServer) profileWriteSuccessPayload(profile *browser.Profile, launchCode string, created bool, updated bool, launched bool) map[string]interface{} {
+func (s *LaunchServer) profileWriteSuccessPayload(profile *browser.Profile, launchCode string, created bool, updated bool, launched bool, requestHost string) map[string]interface{} {
 	payload := map[string]interface{}{
 		"ok":          true,
 		"created":     created,
@@ -195,7 +195,7 @@ func (s *LaunchServer) profileWriteSuccessPayload(profile *browser.Profile, laun
 		return payload
 	}
 
-	for key, value := range s.launchSuccessPayload(profile, launchCode) {
+	for key, value := range s.launchSuccessPayload(profile, launchCode, requestHost) {
 		payload[key] = value
 	}
 	payload["created"] = created

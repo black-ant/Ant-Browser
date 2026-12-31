@@ -116,7 +116,7 @@ func (s *LaunchServer) handleRuntimeActive(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	writeJSON(w, http.StatusOK, s.profileRuntimePayload(profile))
+	writeJSON(w, http.StatusOK, s.profileRuntimePayload(profile, s.advertisedHostForRequest(r)))
 }
 
 func (s *LaunchServer) handleRuntimeStop(w http.ResponseWriter, r *http.Request) {
@@ -180,7 +180,7 @@ func (s *LaunchServer) handleRuntimeControl(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	payload := s.profileRuntimePayload(profile)
+	payload := s.profileRuntimePayload(profile, s.advertisedHostForRequest(r))
 	if strings.TrimSpace(launchCode) != "" {
 		payload["launchCode"] = launchCode
 		if nested, ok := payload["profile"].(*browser.Profile); ok && nested != nil && strings.TrimSpace(nested.LaunchCode) == "" {

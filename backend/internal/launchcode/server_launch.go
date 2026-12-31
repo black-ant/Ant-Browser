@@ -8,9 +8,9 @@ import (
 	"ant-chrome/backend/internal/browser"
 )
 
-func (s *LaunchServer) launchSuccessPayload(profile *browser.Profile, launchCode string) map[string]interface{} {
-	cdpURL := s.CDPURL()
+func (s *LaunchServer) launchSuccessPayload(profile *browser.Profile, launchCode string, requestHost string) map[string]interface{} {
 	cdpPort := s.Port()
+	cdpURL := s.urlForHost(cdpPort, requestHost)
 	if cdpURL == "" && profile != nil && profile.DebugReady && profile.DebugPort > 0 {
 		cdpPort = profile.DebugPort
 		cdpURL = fmt.Sprintf("http://127.0.0.1:%d", profile.DebugPort)
@@ -28,7 +28,7 @@ func (s *LaunchServer) launchSuccessPayload(profile *browser.Profile, launchCode
 		"runtimeWarning": profile.RuntimeWarning,
 		"cdpPort":        cdpPort,
 		"cdpUrl":         cdpURL,
-		"baseUrl":        s.BaseURL(),
+		"baseUrl":        s.urlForHost(s.Port(), requestHost),
 	}
 }
 
@@ -179,7 +179,7 @@ func (s *LaunchServer) withCodeKeywordFallback(selector LaunchSelector, allow bo
 	return fallback
 }
 
-func (s *LaunchServer) launchBatchSuccessPayload(profiles []*browser.Profile) map[string]interface{} {
+func (s *LaunchServer) launchBatchSuccessPayload(profiles []*browser.Profile, requestHost string) map[string]interface{} {
 	items := make([]map[string]interface{}, 0, len(profiles))
 	for i, profile := range profiles {
 		if profile == nil {
@@ -199,8 +199,8 @@ func (s *LaunchServer) launchBatchSuccessPayload(profiles []*browser.Profile) ma
 	}
 
 	activeProfile, _, _ := summarizeLaunchedProfiles(profiles)
-	cdpURL := s.CDPURL()
 	cdpPort := s.Port()
+	cdpURL := s.urlForHost(cdpPort, requestHost)
 	if cdpURL == "" && activeProfile != nil && activeProfile.DebugReady && activeProfile.DebugPort > 0 {
 		cdpPort = activeProfile.DebugPort
 		cdpURL = fmt.Sprintf("http://127.0.0.1:%d", activeProfile.DebugPort)
@@ -213,7 +213,7 @@ func (s *LaunchServer) launchBatchSuccessPayload(profiles []*browser.Profile) ma
 		"items":     items,
 		"cdpPort":   cdpPort,
 		"cdpUrl":    cdpURL,
-		"baseUrl":   s.BaseURL(),
+		"baseUrl":   s.urlForHost(s.Port(), requestHost),
 	}
 	if activeProfile != nil {
 		payload["activeProfileId"] = activeProfile.ProfileId
